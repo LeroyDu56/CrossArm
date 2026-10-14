@@ -2554,6 +2554,8 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         self.known = merged
 
     def emit(self, text: str) -> None:
+        if text.startswith("!") and len(text) > REMARK_MAX + 1:  # the controller keeps 32 characters of a remark
+            text = text[: REMARK_MAX + 1].rstrip()
         self.lines.append(Instruction(text))
         if text.startswith(_CHANGES_INDEX):  # the program may arrive here from elsewhere, or a register have changed
             self.point_index = None
@@ -3677,7 +3679,8 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
             raise Untranslatable(f"WaitRob \\{option} in a TRAP or a routine a TRAP calls: it runs without the"
                                  " motion group, so it cannot wait for the robot", Blocker.MOTION)  # fmt: skip
         register = self.c.point_register(STANDSTILL_KEY)
-        self.emit(f"!WaitRob {option}: stop on the point")
+        said = f"WaitRob {option}: stop on the point"
+        self.emit("!" + (said if len(said) <= REMARK_MAX else said.replace(" the ", " ")))
         self.emit(f"{register}=LPOS")
         self.emit(f"{register}={register}-{register}")  # zero: the move goes nowhere, FINE
         self.lines.append(Motion("L", register, "100mm/sec", "FINE", None, "INC"))

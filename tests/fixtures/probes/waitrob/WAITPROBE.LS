@@ -35,7 +35,7 @@ CONTROL_CODE	= 00000000 00000000;
   14:  PR[97]=LPOS    ;
   15:L P[1] 1000mm/sec FINE    ;
   16:  CALL TOCORNER    ;
-  17:  !WaitRob ZeroSpeed: stop on the point ;
+  17:  !WaitRob ZeroSpeed: stop on point ;
   18:  PR[98]=LPOS    ;
   19:  PR[98]=PR[98]-PR[98]    ;
   20:L PR[98] 100mm/sec FINE INC    ;

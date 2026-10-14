@@ -1239,7 +1239,7 @@ def test_waitrob_after_a_zone_or_a_call_is_a_zero_incremental_fine_move():
     pr = f"PR[{register.number}]"
     assert tp_lines(result)[3:7] == ["!WaitRob InPos: stop on the point", f"{pr}=LPOS", f"{pr}={pr}-{pr}",
                                      f"L {pr} 100mm/sec FINE"]  # fmt: skip
-    assert tp_lines(result)[8:] == ["!WaitRob ZeroSpeed: stop on the point", f"{pr}=LPOS", f"{pr}={pr}-{pr}",
+    assert tp_lines(result)[8:] == ["!WaitRob ZeroSpeed: stop on point", f"{pr}=LPOS", f"{pr}={pr}-{pr}",
                                     f"L {pr} 100mm/sec FINE"]  # fmt: skip
     move = result.programs[0].program.lines[7]
     assert isinstance(move, Motion) and move.options == "INC"
