@@ -3,6 +3,15 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
+## Unreleased
+
+- `tools/load_all.py`: loads a whole conversion on a ROBOGUIDE virtual robot (KAREL programs, SETUP_FRAMES, the
+  .LS of every task), notes each refusal, reads every program back and compares it with its file, checks that
+  every CALL finds its program, then deletes what it loaded. The four test-corpus backups, with and without
+  `--karel`, load in full on an R-1000iA/80F (V10.10): no refusal, no CALL left without its program.
+- WaitRob \ZeroSpeed: its remark is 32 characters, as the controller keeps it (it cut the last word); every
+  remark CrossArm writes is now held to that length.
+
 ## 1.14.0 — 2026-10-14
 
 Patterns typical of large industrial cells: the motion paused and resumed on an input, cycles ended from a TRAP,
