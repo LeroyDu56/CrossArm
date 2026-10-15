@@ -3324,24 +3324,32 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
             self.c.warn_once("joint-targets", self.name, line, message, Blocker.AXIS_CONVENTION)
         else:
             (x, y, z), (w, p, r) = value.pose.pos, value.pose.wpr()
-            faceplate = self.written_faceplate((x, y, z, w, p, r), uf_selected[0], ut_selected[0])
+            faceplate = self.written_faceplate((x, y, z, w, p, r), uf_selected, ut_selected)
             tp_value = CartesianPosition(x, y, z, w, p, r, self.config_string(value, line, faceplate))
         self.positions.append(Position(number, uf, ut, tp_value))
         self.points.append(PointInfo(number, source, line, uf, ut, tp_value, uf_selected[1], ut_selected[1]))
         return f"P[{number}]"
 
-    def written_faceplate(self, point: tuple[float, ...], uf: int, ut: int) -> Pose | None:
+    def written_faceplate(self, point: tuple[float, ...], uf: tuple[int, int | None],
+                          ut: tuple[int, int | None]) -> Pose | None:  # fmt: skip
         """The faceplate in the world frame as the controller will work it out: UFRAME * P * inverse(UTOOL),
-        from the values as written (3 decimals). None when a frame is not known at conversion time."""
+        from the values as written (3 decimals). None when a frame is not known at conversion time.
+
+        `uf` / `ut`: the selection (number, bank register): a frame past the controller's limit is loaded from its
+        bank into a slot before the move, so it is the frame of that bank, not the one the slot number names; and
+        only when no program changes it, since the bank then holds what the program computed, not the declaration."""
 
         def pose(values: tuple[float, ...]) -> Pose:
             x, y, z, w, p, r = (round(v, 3) for v in values)
             return Pose((x, y, z), matrix_to_quat(wpr_to_matrix(w, p, r)))
 
         frames = []
-        for kind, number in (("UF", uf), ("UT", ut)):
+        for kind, (number, bank) in (("UF", uf), ("UT", ut)):
             info = self.c.frames.get((kind, number))
-            if kind == "UF" and number == 0:
+            if bank is not None:
+                info = next((i for (k, _), i in self.c.frames.items() if k == kind and i.bank == bank), None)
+                info = info if info is not None and self._keeps_declared(info.rapid_name) else None
+            if kind == "UF" and number == 0 and bank is None:
                 frames.append(Pose((0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)))
             elif info is None or info.frame is None:
                 return None
@@ -3349,6 +3357,14 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
                 frames.append(pose((*info.frame.pose.pos, *info.frame.pose.wpr())))
         uframe, utool = frames
         return uframe.compose(pose(point)).compose(utool.inverse())
+
+    def _keeps_declared(self, name: str) -> bool:
+        """Whether no program writes the tool or work object `name`, or any part of it: it keeps its declared value."""
+        written = self.c.computer.written
+        decl = self.c.symbols.get_global(name)
+        if decl is None or written.everything or decl.type_name.lower() in written.types:
+            return False
+        return not written.places.get(name.upper())
 
     def config_string(self, target: RobTarget, line: int, faceplate: Pose | None = None) -> str:
         cfg = self.c.config

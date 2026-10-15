@@ -83,6 +83,21 @@ def test_a_target_straight_down_in_front_gets_turn_1():
     assert result.programs[0].program.positions[0].value.config == "N U T, 0, 0, 1"
 
 
+def test_a_target_straight_down_with_a_tool_kept_in_a_bank_gets_turn_1():
+    """Past the controller's tool count a tool is loaded from its bank register into the last slot before the
+    move: the faceplate is worked out with that tool, not with whatever the slot number names (MOTN-018 in a run)."""
+    tools = "".join(f"PERS tooldata t{c}:=[TRUE,[[0,0,{100 + i}],[1,0,0,0]],[1,[0,0,1],[1,0,0,0],0,0,0]];\n"
+                    for i, c in enumerate("ABC"))  # fmt: skip
+    data = tools + "CONST robtarget pClear:=[[950,0,1250],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]];"
+    body = "MoveJ pClear,v1000,fine,tA;\nMoveJ pClear,v1000,fine,tB;\nMoveJ pClear,v1000,fine,tC;"
+    config = ConversionConfig(timestamp=datetime(2026, 1, 1), limits={"UTOOL": 2})
+    positions = run(body, data, config).programs[0].program.positions
+    assert len(positions) == 3 and all(p.value.config == "N U T, 0, 0, 1" for p in positions), positions
+    # A banked tool a program changes holds what the program computed, not its declaration: not worked out.
+    changed = run("tC.tframe.rot:=OrientZYX(30,0,0);\n" + body, data, config).programs[0].program.positions
+    assert changed[-1].value.config == "N U T, 0, 0, 0"
+
+
 def test_the_boundary_probe_is_what_the_generator_writes_and_was_reached():
     out = FIXTURES / "probes" / "boundary"
     module = make_boundary_probe.abb_module()
