@@ -11,6 +11,14 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   `--karel`, load in full on an R-1000iA/80F (V10.10): no refusal, no CALL left without its program.
 - WaitRob \ZeroSpeed: its remark is 32 characters, as the controller keeps it (it cut the last word); every
   remark CrossArm writes is now held to that length.
+- `tools/run_all.py`: runs a whole conversion on a ROBOGUIDE virtual robot the way a cell starts it (reduced
+  speed override, a joint move home, SETUP_FRAMES, the registers the report asks to set, then the main program or
+  any entry program, with or without arguments), answers WAITs on digital inputs and written PAUSEs as the cell
+  and the operator would, says where each run ends or stops and why (robot reach or axis limit, I/O the cell lacks,
+  the program), then puts back registers, frames, flags, outputs and files and deletes what it loaded.
+- A point moved to with a tool (or work object) kept in a bank register, past the controller's count, and exactly
+  on J6 = 180: its CONFIG is turn 1, as for a tool selected by its own number (it was 0, and the controller
+  refused the move with MOTN-018). Worked out only for a tool no program changes.
 
 ## 1.14.0 — 2026-10-14
 
