@@ -170,11 +170,20 @@ def run_fanuc(program: str = "MOTIONPROBE", runs: list | None = None, path: Path
         raise RuntimeError(f"ROBOGUIDE refused {program}.LS: {reason}")
     try:
         roboguide.zero(registers)
-        sampler = Sampler(_FANUC_SAMPLER, SCRATCH / f"fanuc_{program.lower()}.csv")
-        try:
-            status = roboguide.run(program, 900)
-        finally:
-            samples = sampler.close()
+        if roboguide.channel() == "web":  # CA_WEB: one HTTP call per sample, coarser than the COM sampler
+            samples: list[tuple[float, float, float, float]] = []
+
+            def step(ms: float, pose: tuple, _status: int, _ports: dict) -> None:
+                if not samples or samples[-1][1:] != tuple(round(v, 3) for v in pose[:3]):
+                    samples.append((ms, *(round(v, 3) for v in pose[:3])))
+
+            status = roboguide.watch(program, 900, step)
+        else:
+            sampler = Sampler(_FANUC_SAMPLER, SCRATCH / f"fanuc_{program.lower()}.csv")
+            try:
+                status = roboguide.run(program, 900)
+            finally:
+                samples = sampler.close()
         if status != "done":
             raise RuntimeError(f"ROBOGUIDE: {status}")
         values = roboguide.numreg()

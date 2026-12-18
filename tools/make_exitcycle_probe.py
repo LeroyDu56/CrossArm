@@ -166,9 +166,42 @@ $w.Close()
 """
 
 
+def _sampled_web(number: int, timeout: int = 60) -> list[str]:
+    """The SAMPLER's loop through CA_WEB (tools/roboguide.py watch): same lines."""
+    import roboguide
+
+    state = {"armed": False, "phase": 0, "t": 0.0, "last": ""}
+    lines: list[str] = []
+
+    def step(ms: float, pose: tuple, status: int, _ports: dict) -> None:
+        x, y, z = pose[:3]
+        if not state["armed"] and abs(x - 1100) < 0.5 and abs(y + 200) < 0.5:
+            state["armed"] = True
+        if state["armed"] and state["phase"] == 0 and x >= 1250:
+            roboguide.set_port("DI", number, True, simulate=True)
+            state["phase"], state["t"] = 1, ms
+        elif state["phase"] == 1 and ms >= state["t"] + 300:
+            roboguide.set_port("DI", number, False, simulate=True)
+            state["phase"] = 2
+        line = f"{x:.3f} {y:.3f} {z:.3f} {state['phase']} {status}"
+        if line != state["last"]:
+            lines.append(f"{ms:.0f} {line}")
+            state["last"] = line
+
+    roboguide.set_port("DI", number, False, simulate=True)
+    try:
+        roboguide.watch(PROGRAM, timeout, step, stop_on_pause=False, ended_ms=3000)
+    finally:
+        roboguide.set_port("DI", number, False, simulate=True)
+        roboguide.unsimulate(number)
+    return lines
+
+
 def _sampled(work: Path, number: int, timeout: int = 60) -> list[str]:
     import roboguide
 
+    if roboguide.channel() == "web":
+        return _sampled_web(number, timeout)
     script = work / "sampler.ps1"
     script.write_text(SAMPLER.format(host=roboguide.HOST), encoding="ascii")
     out = work / "samples.txt"

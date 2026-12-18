@@ -75,6 +75,8 @@ def measure() -> tuple[float, float]:
     reason = roboguide.load(path)
     if reason:
         raise RuntimeError(f"{PROGRAM} not loaded: {reason}")
+    if roboguide.channel() == "web":
+        return _measured(_sampled_web(roboguide))
     work = ROOT / "local" / "movedo"
     work.mkdir(parents=True, exist_ok=True)
     out, stop, script = work / "samples.csv", work / "samples.stop", work / "sampler.ps1"
@@ -96,6 +98,27 @@ def measure() -> tuple[float, float]:
     for line in out.read_text(encoding="ascii").splitlines():
         ms, _x, y, _z, value = line.split(",")
         rows.append((float(ms), float(y), value.strip().lower() in ("true", "-1", "1")))
+    return _measured(rows)
+
+
+def _sampled_web(roboguide) -> list[tuple[float, float, bool]]:
+    """The run sampled through CA_WEB (tools/roboguide.py watch): (ms, y, DO[1]) at each change, one HTTP call per
+    sample (the switching time is known to a call's length)."""
+    rows: list[tuple[float, float, bool]] = []
+
+    def step(ms: float, pose: tuple, _status: int, ports: dict) -> None:
+        row = (ms, round(pose[1], 3), bool(ports.get(1)))
+        if not rows or rows[-1][1:] != row[1:]:
+            rows.append(row)
+
+    status = roboguide.watch(PROGRAM, 60, step, ports=("DO", 1, 1))
+    roboguide.delete(PROGRAM)
+    if status != "done":
+        raise RuntimeError(f"{PROGRAM}: {status}")
+    return rows
+
+
+def _measured(rows: list[tuple[float, float, bool]]) -> tuple[float, float]:
     index = next(i for i, r in enumerate(rows) if r[2] and i and not rows[i - 1][2])
     on, arrive = rows[index], index
     while arrive > 0 and abs(rows[arrive - 1][1] - TARGET_Y) < 0.5:  # back to where the TCP came within 0.5 mm

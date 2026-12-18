@@ -1,0 +1,360 @@
+-- SPDX-FileCopyrightText: 2026 Enzo LEROY
+-- SPDX-License-Identifier: BUSL-1.1
+--
+-- CA_WEB: the developer tools' channel into a ROBOGUIDE virtual robot when FANUC's COM interface (Robot Server)
+-- is not licensed and the web server refuses KCL commands that change anything (HOST-238 Protected KCL command).
+-- Not part of CrossArm's output: tools/roboguide.py compiles it (ktrans), loads it by FTP and calls it as a page of
+-- the robot's web server:
+--   http://<robot>/KAREL/ca_web?op=<op>&s=<text>&k=<letter>&n=<int>&m=<int>&t=<int>&x=..&y=..&z=..&w=..&p=..&r=..&c=..
+-- The web server sets the variables named in the URL (every one is always given: a KAREL variable keeps its value
+-- between calls) and sends back what the program writes to RD:RESPONSE.HTM. Each answer ends 'end <op> <status>'.
+-- n, m and t are read as integers only by the operations that use them (a letter there would stop the program).
+--   run s            RUN_TASK of program s (from its first line, motion group 1)
+--   cont s, pause s, abort s
+--   kcl s            a KCL command run from inside the controller (RESET)
+--   state s          task s: status (0 running, 1 paused, 2 aborted), line, routine. Never CA_WEB itself, never a
+--                    task by number: GET_TSK_INFO over every task (the system's, its own) hung this program and the
+--                    web server with it (measured; only a controller restart ended it)
+--   getr n m, setr n k(i|r) s       numeric registers n..m / one register
+--   getsr n m, setsr n s            string registers
+--   getpr n m, setpr n k(c|j) x..r c   position registers (cartesian with configuration, or joints in x..r)
+--   getio t n m, setio t n s        ports of type t (1 DI, 2 DO, 35 F): value 0/1
+--   sim t n s, unsim t n            simulate a port with value s / stop simulating it; getsim t n m
+--   curpos           the TCP (CURPOS: current user frame and tool) and the joints
+--   sample s t n m   curpos, then task s (when given), then ports n..m of type t (when n > 0): one call per sample
+--   touchup s n      the current position into P[n] of TP program s (as SHIFT+TOUCHUP)
+--   version
+-- A simulator only: the same page on a real robot would run its programs and change its registers.
+PROGRAM ca_web
+%NOLOCKGROUP
+%NOBUSYLAMP
+%NOPAUSE = ERROR + COMMAND + TPENABLE
+%COMMENT = 'CrossArm tools web'
+%ENVIRONMENT MULTI
+%ENVIRONMENT REGOPE
+%ENVIRONMENT KCLOP
+%ENVIRONMENT STRNG
+%ENVIRONMENT IOSETUP
+%ENVIRONMENT SYSDEF
+%ENVIRONMENT TPE
+VAR
+  op : STRING[16]
+  s : STRING[254]
+  k : STRING[4]
+  n, m, t : STRING[16]
+  x, y, z, w, p, r : STRING[32]
+  c : STRING[32]
+  resp : FILE
+  status, i, a, b, ival, kind, axes, code, open_id : INTEGER
+  rval : REAL
+  flag, simulated : BOOLEAN
+  tval : STRING[32]
+  sval : STRING[254]
+  cart : XYZWPR
+  ext : XYZWPREXT
+  joints : JOINTPOS
+  values : ARRAY[9] OF REAL
+  conf : CONFIG
+
+ROUTINE to_int(text : STRING) : INTEGER
+VAR
+  out : INTEGER
+BEGIN
+  out = 0
+  IF text <> '' THEN
+    CNV_STR_INT(text, out)
+  ENDIF
+  RETURN(out)
+END to_int
+
+ROUTINE to_real(text : STRING) : REAL
+VAR
+  out : REAL
+BEGIN
+  out = 0
+  IF text <> '' THEN
+    CNV_STR_REAL(text, out)
+  ENDIF
+  RETURN(out)
+END to_real
+
+-- A real with 9 significant digits: enough to give a REAL back as it was.
+ROUTINE put_real(value : REAL)
+VAR
+  digits : INTEGER
+  size : REAL
+BEGIN
+  digits = 8
+  size = ABS(value)
+  WHILE (size >= 10) AND (digits > 0) DO
+    size = size / 10
+    digits = digits - 1
+  ENDWHILE
+  WRITE resp(' ', value::0::digits)
+END put_real
+
+ROUTINE put_task(task : STRING)
+VAR
+  st, line, number, j : INTEGER
+  rname : STRING[32]
+BEGIN
+  number = 0
+  GET_TSK_INFO(task, number, TSK_STATUS, st, rname, j)
+  IF j <> 0 THEN
+    WRITE resp('task ', task, ' none ', j, CR)
+    RETURN
+  ENDIF
+  GET_TSK_INFO(task, number, TSK_LINENUM, line, rname, j)
+  GET_TSK_INFO(task, number, TSK_ROUTNAME, j, rname, j)
+  WRITE resp('task ', task, ' ', st, ' ', line, ' ', rname, CR)
+END put_task
+
+ROUTINE put_pos
+BEGIN
+  ext = CURPOS(0, 0, 1)
+  WRITE resp('POS')
+  put_real(ext.x)
+  put_real(ext.y)
+  put_real(ext.z)
+  put_real(ext.w)
+  put_real(ext.p)
+  put_real(ext.r)
+  CNV_CONF_STR(ext.config_data, tval)
+  WRITE resp(' ', tval, CR)
+END put_pos
+
+ROUTINE put_ports(port : INTEGER; first : INTEGER; last : INTEGER)
+VAR
+  j, value, st : INTEGER
+BEGIN
+  FOR j = first TO last DO
+    GET_PORT_VAL(port, j, value, st)
+    IF st = 0 THEN
+      WRITE resp('IO ', j, ' ', value, CR)
+    ENDIF
+  ENDFOR
+END put_ports
+
+BEGIN
+  OPEN FILE resp ('RW', 'RD:RESPONSE.HTM')
+  status = 0
+  code = 0
+  IF op = 'run' THEN
+    code = 1
+  ENDIF
+  IF op = 'cont' THEN
+    code = 2
+  ENDIF
+  IF op = 'pause' THEN
+    code = 3
+  ENDIF
+  IF op = 'abort' THEN
+    code = 4
+  ENDIF
+  IF op = 'kcl' THEN
+    code = 5
+  ENDIF
+  IF op = 'state' THEN
+    code = 6
+  ENDIF
+  IF op = 'sample' THEN
+    code = 7
+  ENDIF
+  IF op = 'getr' THEN
+    code = 8
+  ENDIF
+  IF op = 'setr' THEN
+    code = 9
+  ENDIF
+  IF op = 'getsr' THEN
+    code = 10
+  ENDIF
+  IF op = 'setsr' THEN
+    code = 11
+  ENDIF
+  IF op = 'getpr' THEN
+    code = 12
+  ENDIF
+  IF op = 'setpr' THEN
+    code = 13
+  ENDIF
+  IF op = 'getio' THEN
+    code = 14
+  ENDIF
+  IF op = 'setio' THEN
+    code = 15
+  ENDIF
+  IF op = 'sim' THEN
+    code = 16
+  ENDIF
+  IF op = 'unsim' THEN
+    code = 17
+  ENDIF
+  IF op = 'getsim' THEN
+    code = 18
+  ENDIF
+  IF op = 'curpos' THEN
+    code = 19
+  ENDIF
+  IF op = 'version' THEN
+    code = 20
+  ENDIF
+  IF op = 'touchup' THEN
+    code = 21
+  ENDIF
+  IF ((code = 1) OR (code = 2) OR (code = 3) OR (code = 4) OR (code = 6)) AND (s = 'CA_WEB') THEN
+    code = -1
+  ENDIF
+  SELECT code OF
+    CASE (1):  -- run
+      RUN_TASK(s, 0, FALSE, FALSE, 1, status)
+    CASE (2):  -- cont
+      CONT_TASK(s, status)
+    CASE (3):  -- pause
+      PAUSE_TASK(s, TRUE, TRUE, status)
+    CASE (4):  -- abort
+      ABORT_TASK(s, TRUE, TRUE, status)
+    CASE (5):  -- kcl
+      KCL(s, status)
+    CASE (6):  -- state
+      put_task(s)
+    CASE (7):  -- sample
+      put_pos
+      IF s <> '' THEN
+        put_task(s)
+      ENDIF
+      a = to_int(n)
+      IF a > 0 THEN
+        put_ports(to_int(t), a, to_int(m))
+      ENDIF
+    CASE (8):  -- getr
+      a = to_int(n)
+      b = to_int(m)
+      FOR i = a TO b DO
+        GET_REG(i, flag, ival, rval, status)
+        IF status = 0 THEN
+          IF flag THEN
+            WRITE resp('R ', i, ' r')
+            put_real(rval)
+            WRITE resp(CR)
+          ELSE
+            WRITE resp('R ', i, ' i ', ival, CR)
+          ENDIF
+        ENDIF
+      ENDFOR
+      status = 0
+    CASE (9):  -- setr
+      a = to_int(n)
+      IF k = 'r' THEN
+        SET_REAL_REG(a, to_real(s), status)
+      ELSE
+        SET_INT_REG(a, to_int(s), status)
+      ENDIF
+    CASE (10):  -- getsr
+      a = to_int(n)
+      b = to_int(m)
+      FOR i = a TO b DO
+        GET_STR_REG(i, sval, status)
+        IF status = 0 THEN
+          WRITE resp('SR ', i, ' ', STR_LEN(sval), ' |', sval, '|', CR)
+        ENDIF
+      ENDFOR
+      status = 0
+    CASE (11):  -- setsr
+      SET_STR_REG(to_int(n), s, status)
+    CASE (12):  -- getpr
+      a = to_int(n)
+      b = to_int(m)
+      FOR i = a TO b DO
+        POS_REG_TYPE(i, 1, kind, axes, status)
+        IF status <> 0 THEN
+          WRITE resp('PR ', i, ' u', CR)
+        ELSE
+          IF kind = 9 THEN
+            joints = GET_JPOS_REG(i, status, 1)
+            CNV_JPOS_REL(joints, values, status)
+            WRITE resp('PR ', i, ' j')
+            FOR ival = 1 TO 6 DO
+              put_real(values[ival])
+            ENDFOR
+            WRITE resp(CR)
+          ELSE
+            cart = GET_POS_REG(i, status, 1)
+            WRITE resp('PR ', i, ' c')
+            put_real(cart.x)
+            put_real(cart.y)
+            put_real(cart.z)
+            put_real(cart.w)
+            put_real(cart.p)
+            put_real(cart.r)
+            CNV_CONF_STR(cart.config_data, tval)
+            WRITE resp(' |', tval, '|', CR)
+          ENDIF
+        ENDIF
+      ENDFOR
+      status = 0
+    CASE (13):  -- setpr
+      a = to_int(n)
+      IF k = 'j' THEN
+        values[1] = to_real(x)
+        values[2] = to_real(y)
+        values[3] = to_real(z)
+        values[4] = to_real(w)
+        values[5] = to_real(p)
+        values[6] = to_real(r)
+        CNV_REL_JPOS(values, joints, status)
+        SET_JPOS_REG(a, joints, status, 1)
+      ELSE
+        cart.x = to_real(x)
+        cart.y = to_real(y)
+        cart.z = to_real(z)
+        cart.w = to_real(w)
+        cart.p = to_real(p)
+        cart.r = to_real(r)
+        CNV_STR_CONF(c, conf, status)
+        cart.config_data = conf
+        SET_POS_REG(a, cart, status, 1)
+      ENDIF
+    CASE (14):  -- getio
+      put_ports(to_int(t), to_int(n), to_int(m))
+    CASE (15):  -- setio
+      SET_PORT_VAL(to_int(t), to_int(n), to_int(s), status)
+    CASE (16):  -- sim
+      SET_PORT_SIM(to_int(t), to_int(n), to_int(s), status)
+    CASE (17):  -- unsim
+      CLR_PORT_SIM(to_int(t), to_int(n), status)
+    CASE (18):  -- getsim
+      kind = to_int(t)
+      a = to_int(n)
+      b = to_int(m)
+      FOR i = a TO b DO
+        GET_PORT_SIM(kind, i, simulated, status)
+        IF status = 0 THEN
+          WRITE resp('SIM ', i, ' ', simulated, CR)
+        ENDIF
+      ENDFOR
+      status = 0
+    CASE (19):  -- curpos
+      put_pos
+      joints = CURJPOS(0, 0, 1)
+      CNV_JPOS_REL(joints, values, status)
+      WRITE resp('JNT')
+      FOR ival = 1 TO 6 DO
+        put_real(values[ival])
+      ENDFOR
+      WRITE resp(CR)
+    CASE (20):  -- version
+      WRITE resp('CA_WEB 2', CR)
+    CASE (21):  -- touchup
+      OPEN_TPE(s, TPE_RWACC, TPE_RDREJ, open_id, status)
+      IF status = 0 THEN
+        ext = CURPOS(0, 0, 1)
+        SET_POS_TPE(open_id, to_int(n), ext, status)
+        CLOSE_TPE(open_id, ival)
+      ENDIF
+  ELSE:
+    status = -1
+  ENDSELECT
+  WRITE resp('end ', op, ' ', status, CR)
+  CLOSE FILE resp
+END ca_web

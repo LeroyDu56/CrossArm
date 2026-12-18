@@ -231,12 +231,169 @@ def _powershell(script: str, timeout: float = 120) -> list[str]:
 
 def snapshot(io: dict[str, set[int]]) -> list[str]:
     """What the run may change, as the robot has it now: lines `restore` puts back."""
+    if roboguide.channel() == "web":
+        return _snapshot_web(io)
     script = _SNAPSHOT.format(host=roboguide.HOST, outputs=",".join(map(str, sorted(io["DO"]))) or "",
                               flags=",".join(map(str, sorted(io["F"]))) or "")  # fmt: skip
     lines = _powershell(script, timeout=300)
     if lines[-1] != "end":
         raise OSError("snapshot cut short: " + lines[-1])
     return lines[:-1]
+
+
+def put_back(lines: list[str], simulated: set[int]) -> str:
+    """Put snapshot lines back (and leave no input simulated): 'restored'."""
+    if roboguide.channel() == "web":
+        return _put_back_web(lines, simulated)
+    return _powershell(restore_script(lines, simulated), timeout=300)[-1]
+
+
+def io_ports(limit: int) -> dict[str, set[int]]:
+    """The outputs and flags the robot has, 1 to `limit`: {'DO': {...}, 'F': {...}}."""
+    found: dict[str, set[int]] = {}
+    for kind in ("DO", "F"):
+        _, lines = roboguide.web("getio", t=roboguide.PORTS[kind], n=1, m=limit)
+        found[kind] = {int(line.split()[1]) for line in lines if line.startswith("IO ")}
+    return found
+
+
+def _count(page: str) -> int:
+    """How many registers a .VA page lists ([n] = ... or [1,n] = ...)."""
+    return max((int(n) for n in re.findall(r"^\s*\[(?:1,)?(\d+)\] =", roboguide.page(page), re.MULTILINE)), default=0)
+
+
+def frame_counts(text: str) -> tuple[int, int]:
+    """(tool frames, user frames) of FRAME.DG."""
+    counts = []
+    for title in ("Tool Frame", "User Frame"):
+        section = text.split(title, 1)[-1].split("\n\n", 2)
+        body = section[1] if len(section) > 1 and not section[0].strip() else section[0]
+        counts.append(len([line for line in body.splitlines() if re.match(r"\s*-?[\d.]+\s+-?[\d.]", line)]))
+    return counts[0], counts[1]
+
+
+def parse_web_lines(kind: str, lines: list[str]) -> list[str]:
+    """CA_WEB's answer (getr, getsr, getpr, getio) as snapshot lines, the COM channel's format: 'R\tn\ti|r\tvalue',
+    'SR\tn\tbase64', 'PR\tn\tTrue|Joint|False\tvalues...\tconfig', 'DO\tn\tTrue|False'."""
+    out = []
+    for line in lines:
+        if kind == "R" and (match := re.match(r"R\s+(\d+)\s+([ir])\s+(\S+)$", line)):
+            out.append(f"R\t{match[1]}\t{match[2]}\t{match[3]}")
+        elif kind == "SR" and (match := re.match(r"SR\s+(\d+)\s+(\d+) \|(.*)\|$", line)):
+            out.append(f"SR\t{match[1]}\t" + base64.b64encode(match[3][: int(match[2])].encode("utf-8")).decode("ascii"))
+        elif kind in ("PR", "UT", "UF") and (match := re.match(r"PR\s+(\d+)\s+([cju])(.*)$", line)):
+            rest = match[3].strip()
+            if match[2] == "u":
+                out.append(f"{kind}\t{match[1]}\tFalse")
+            elif match[2] == "j":
+                out.append(f"{kind}\t{match[1]}\tJoint\t" + "\t".join(rest.split()))
+            else:
+                numbers, _, config = rest.partition("|")
+                out.append(f"{kind}\t{match[1]}\tTrue\t" + "\t".join(numbers.split()) + "\t" + config.rstrip("|").strip())
+        elif kind in ("DO", "F") and (match := re.match(r"IO\s+(\d+)\s+(\d+)$", line)):
+            out.append(f"{kind}\t{match[1]}\t{match[2] != '0'}")
+    return out
+
+
+FRAMES_COPY = "CA_FRM"  # copies the tool and user frames into position registers, or back
+
+
+def _frames_program(pairs: list[tuple[str, int, int]], to_frames: bool) -> str:
+    """CA_FRM: PR[s]=UTOOL[n] for each (UT|UF, n, s), or UTOOL[n]=PR[s] (`to_frames`)."""
+    word = {"UT": "UTOOL", "UF": "UFRAME"}
+    body = [f"{word[kind]}[{n}]=PR[{s}]" if to_frames else f"PR[{s}]={word[kind]}[{n}]" for kind, n, s in pairs]
+    return _ls(FRAMES_COPY, body, "")
+
+
+def _run_frames_program(text: str) -> str:
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / f"{FRAMES_COPY}.LS"
+        path.write_text(text, "ascii")
+        why = load_all._Log().load(path)
+        status = why or roboguide.run(FRAMES_COPY, 30)
+    roboguide.release(FRAMES_COPY)
+    load_all.remove([FRAMES_COPY])
+    return "" if status == "done" else f"{FRAMES_COPY}: {status}"
+
+
+def _scratch(registers: list[str], count: int) -> list[int]:
+    """`count` position registers that are set (the highest numbers): the frames pass through them, and they are
+    put back after (one never set could not be unset)."""
+    usable = [int(line.split("\t")[1]) for line in registers if line.startswith("PR\t") and line.split("\t")[2] != "False"]
+    return sorted(usable)[-count:] if len(usable) >= count else []
+
+
+def _snapshot_web(io: dict[str, set[int]]) -> list[str]:
+    web = roboguide.web
+    lines = parse_web_lines("R", web("getr", n=1, m=_count("md/NUMREG.VA"))[1])
+    lines += parse_web_lines("SR", web("getsr", n=1, m=_count("md/STRREG.VA"))[1])
+    registers = parse_web_lines("PR", web("getpr", n=1, m=_count("md/POSREG.VA"))[1])
+    lines += registers
+    tools, users = frame_counts(roboguide.page("md/FRAME.DG"))
+    scratch = _scratch(registers, tools + users)
+    if scratch:
+        pairs = [("UT", n, scratch[n - 1]) for n in range(1, tools + 1)]
+        pairs += [("UF", n, scratch[tools + n - 1]) for n in range(1, users + 1)]
+        why = _run_frames_program(_frames_program(pairs, to_frames=False))
+        if why:
+            raise OSError(f"frames not read: {why}")
+        for kind, n, s in pairs:
+            found = parse_web_lines(kind, web("getpr", n=s, m=s)[1])
+            lines += [line.replace(f"{kind}\t{s}\t", f"{kind}\t{n}\t", 1) for line in found]
+        _put_back_registers([line for line in registers if int(line.split("\t")[1]) in scratch])
+    for kind in ("DO", "F"):
+        for first, last in _ranges(sorted(io[kind])):
+            lines += parse_web_lines(kind, web("getio", t=roboguide.PORTS[kind], n=first, m=last)[1])
+    return lines
+
+
+def _ranges(numbers: list[int]) -> list[tuple[int, int]]:
+    """[1, 2, 3, 7] -> [(1, 3), (7, 7)]."""
+    out: list[tuple[int, int]] = []
+    for n in numbers:
+        if out and n == out[-1][1] + 1:
+            out[-1] = (out[-1][0], n)
+        else:
+            out.append((n, n))
+    return out
+
+
+def _put_back_registers(lines: list[str]) -> None:
+    web = roboguide.web
+    for line in lines:
+        kind, n, *rest = line.split("\t")
+        if kind == "R":
+            web("setr", n=n, k=rest[0], s=rest[1])
+        elif kind == "SR":
+            web("setsr", n=n, s=base64.b64decode(rest[0]).decode("utf-8"))
+        elif kind == "PR" and rest[0] in ("True", "Joint"):
+            names = dict(zip("xyzwpr", rest[1:7], strict=True))
+            web("setpr", n=n, k="c" if rest[0] == "True" else "j", c=rest[7] if rest[0] == "True" else "", **names)
+        elif kind in ("DO", "F"):
+            web("setio", t=roboguide.PORTS[kind], n=n, s=int(rest[0] == "True"))
+
+
+def _put_back_web(lines: list[str], simulated: set[int]) -> str:
+    _put_back_registers(lines)
+    frames = [line for line in lines if line.split("\t")[0] in ("UT", "UF") and line.split("\t")[2] == "True"]
+    if frames:
+        registers = parse_web_lines("PR", roboguide.web("getpr", n=1, m=_count("md/POSREG.VA"))[1])
+        scratch = _scratch(registers, len(frames))
+        if not scratch:
+            return f"restored but {len(frames)} frame(s): no position register to pass them through"
+        pairs = []
+        for line, s in zip(frames, scratch, strict=True):
+            kind, n, *rest = line.split("\t")
+            _put_back_registers([f"PR\t{s}\t" + "\t".join(rest)])
+            pairs.append((kind, int(n), s))
+        why = _run_frames_program(_frames_program(pairs, to_frames=True))
+        _put_back_registers([line for line in registers if int(line.split("\t")[1]) in scratch])
+        if why:
+            return f"restored but the frames: {why}"
+    for n in sorted(simulated):
+        roboguide.set_port("DI", n, False, simulate=True)
+        roboguide.unsimulate(n)
+    return "restored"
 
 
 def restore_script(lines: list[str], simulated: set[int]) -> str:
@@ -324,6 +481,75 @@ $outcome
 """
 
 
+def _supervise_web(waits: dict[str, list[tuple[int, bool]]], paused: set[str], moves: set[str],
+                   items: list[tuple[str, int, str]], timeout: float, stall: float, end: int) -> list[str]:  # fmt: skip
+    """The _RUN script's loop through CA_WEB: its output lines, for parse_run."""
+    rg = roboguide
+    rg.reset()
+    for kind, n, value in items:
+        if kind == "R":
+            rg.web("setr", n=n, k="i" if re.fullmatch(r"-?\d+", value) else "r", s=value)
+        else:
+            rg.set_port(kind, n, value == "ON", simulate=kind == "DI")
+    out: list[str] = []
+    refused = rg.start(WRAPPER)
+    began = time.monotonic()
+    if refused:
+        return ["elapsed\t0", f"stopped\t{WRAPPER}|0"]
+    inner, tries, key, since, seen, outcome = "", 0, "", began, [], "cycling"
+    time.sleep(0.3)
+    while time.monotonic() < began + timeout:
+        found = rg.task(WRAPPER)
+        if found is None:
+            time.sleep(0.25)
+            continue
+        status, line, routine = found
+        if status == rg.ABORTED:
+            outcome = f"aborted\t{inner}"
+            break
+        if status != rg.RUNNING and routine == WRAPPER and line >= end:
+            outcome = "done"
+            break
+        now = f"{routine}|{line}"
+        if routine not in seen:
+            seen.append(routine)
+        if now != key:
+            key, since, tries = now, time.monotonic(), 0
+        if routine != WRAPPER:
+            inner = now
+        if status != rg.RUNNING:
+            before = f"{routine}|{line - 1}"  # a PAUSE leaves the cursor on the next line
+            if (now in paused or before in paused) and tries < 20:
+                tries += 1
+                if tries > 2:
+                    rg.reset()  # measured (COM): an alarm left over holds the continue
+                out.append(f"continued\t{now}")
+                rg.cont(WRAPPER)
+                time.sleep(0.4)
+                continue
+            outcome = f"{'restarting' if now in paused or before in paused else 'stopped'}\t{now}"
+            break
+        limit = 8 * stall if now in moves else stall  # a long move at low speed takes time
+        if time.monotonic() - since >= limit:
+            if now in waits:
+                for n, value in waits[now]:
+                    rg.set_port("DI", n, value, simulate=True)
+                    out.append(f"input\tDI[{n}]={'ON' if value else 'OFF'}\t{now}")
+                since = time.monotonic()
+                continue
+            outcome = f"waiting\t{now}"
+            break
+        time.sleep(0.25)
+    found = rg.task(WRAPPER)
+    out.append(f"last\t{inner}")
+    if outcome == "cycling":
+        outcome = f"cycling\t{found[2]}|{found[1]}" if found else "cycling\t"
+    for _ in range(2):  # twice: an ExitCycle (CA_EXITCYCLE, a task of its own) restarts CA_RUN after its abort
+        rg.abort_all()
+        time.sleep(1.5)
+    return [*out, f"seen\t{','.join(seen)}", f"elapsed\t{int(time.monotonic() - began)}", outcome]
+
+
 @dataclass
 class Outcome:
     state: str  # done, stopped, waiting, cycling, failed
@@ -380,7 +606,11 @@ def run(programs: list[Program], items: list[tuple[str, int, str]], timeout: flo
                          presets=_preset_lines(items))  # fmt: skip
     before = roboguide._alarms()
     started = time.time()
-    outcome = parse_run(_powershell(script, timeout=timeout + 120))
+    if roboguide.channel() == "web":
+        moves = {f"{p.name}|{n}" for p in programs for n, line in p.lines.items() if re.match(r"[JLCA] |WAIT +[\d.]+\(sec\)", line)}
+        outcome = parse_run(_supervise_web(waits, pauses(programs), moves | {f"{WRAPPER}|4"}, items, timeout, stall, end))
+    else:
+        outcome = parse_run(_powershell(script, timeout=timeout + 120))
     time.sleep(0.5)
     after = roboguide._alarms()
     for line in sorted(after - before) if before is not None and after is not None else ():
@@ -483,7 +713,7 @@ def main(argv: list[str]) -> int:
                 roboguide.release(WRAPPER)
             simulated |= {int(i.split("[")[1].split("]")[0]) for i in outcome.inputs}
             if len(runs) > 1:  # each run from the registers and frames the cell had, not the last run's
-                _powershell(restore_script(saved, simulated), timeout=300)
+                put_back(saved, simulated)
             results.append(outcome)
             label = " ".join(f"{k}{n}={v}" for k, n, v in items)
             print(f"  [{main}{' ' + label if label else ''}] {describe(outcome, by_name)}")
@@ -491,7 +721,7 @@ def main(argv: list[str]) -> int:
         roboguide.release(WRAPPER)
         bg.step("restore")
         override_back = set_override_back()
-        restored = _powershell(restore_script(saved, simulated), timeout=300)[-1]
+        restored = put_back(saved, simulated)
         left = load_all.remove(names)
         scratch.unlink(missing_ok=True)
         written = ud1_files() - files_before

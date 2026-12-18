@@ -5,7 +5,7 @@
 
 The probes of tests/fixtures/probes were each run once by hand, their results stored as fixtures. This
 runs them all from the files CrossArm writes today (tools/roboguide.py: FTP, the robot's web pages, the
-FANUC COM interface; tools/robotstudio.py: the probe server on the ABB virtual controller), so that a
+KAREL program CA_WEB through them, or the FANUC COM interface when licensed; tools/robotstudio.py: the probe server on the ABB virtual controller), so that a
 change to CrossArm is checked on a controller and not only on text (--summary: one short line per
 probe, everything else in local/logs/probe_all.log):
 
@@ -40,7 +40,7 @@ probe, everything else in local/logs/probe_all.log):
     timeflag     waits with \\MaxTime and \\TimeFlag: the flags RobotStudio sets
     speedargs    a routine given its speed and zone (speeddata, zonedata): the time of the same moves written
                  with constants
-    search       SearchL as a skip, the input switched through COM as the TCP passes a point: the point found
+    search       SearchL as a skip, the input switched (simulated) as the TCP passes a point: the point found
                  where it switched, a move above it, \\Sup going on to the point, a pause when the input is on at
                  the start; moves with a skip latching the position not slowed down up to the speed converted
     strings      strings kept in string registers (texts compared, worked out, passed on): the totals RobotStudio
@@ -50,7 +50,7 @@ probe, everything else in local/logs/probe_all.log):
                  50 ms, the payload schedule of the tool with the part active
     external     calls to programs the integrator provides (external_routines): the caller loads without them and
                  stops on the CALL (INTP-222); with them, the arguments and the num given back as RAPID passes them
-    taught       a point touched up on the robot (COM Record), the program read back (.LS, and .TP through PrintTP), the
+    taught       a point touched up on the robot (touch-up), the program read back (.LS, and .TP through PrintTP), the
                  backup changed and converted again keeping what was taught: the robot reaches the taught point and
                  the new theoretical one of the point changed in the backup
     maketp       the .LS made binary .TP by FANUC MakeTP (SETUP_FRAMES too): loaded, run, registers as RAPID
@@ -63,9 +63,9 @@ probe, everything else in local/logs/probe_all.log):
     karelfile    --karel: Open, Write, Close by CA_FILE: the files written on UD1:, read back by FTP, byte for byte
                  as RAPID writes them (CR LF, its numbers, appended, written again); wrong calls abort
     stopmove     --karel: StopMove / StartMove by CA_STOPMOVE, in line after a CNT move and in TRAPs on inputs switched
-                 through COM while the robot moves (a TRAP resuming itself, one waiting for another TRAP's input, one
+                 while the robot moves (a TRAP resuming itself, one waiting for another TRAP's input, one
                  on any change): the robot stops on its line, then goes on to the point; the TRAP counts as RAPID's
-    exitcycle    --karel: ExitCycle by CA_EXITCYCLE, from a TRAP that stopped the robot (input switched through COM)
+    exitcycle    --karel: ExitCycle by CA_EXITCYCLE, from a TRAP that stopped the robot (input switched)
                  and in line after a zone move: the program aborted and run again from its first line, three
                  cycles, the counts as RAPID's (data kept, the line after ExitCycle never run)
     waitrob      WaitRob \\InPos / \\ZeroSpeed after a move through a zone, in the program and after a call (a zero
@@ -118,7 +118,7 @@ Usage:  python tools/probe_all.py [--summary] [probe | group ...]      (default:
         python tools/probe_all.py --summary data --bg data             (in the background: python tools/bg.py wait data)
 
 The simulators are checked first (tools/cells.py preflight: the FANUC cell is the R-1000iA/80F with its options, no
-program but its own, COM answering; RobotStudio's bridge and CrossArmServer for abb): a FANUC cell not ready stops
+program but its own and CA_WEB, a channel running programs; RobotStudio's bridge and CrossArmServer for abb): a FANUC cell not ready stops
 here with what to do, RobotStudio not ready skips abb. At the end everything is put back as the photo taken then
 (programs deleted, registers, frames, outputs and flags as they were, override 100 %). --no-preflight: neither.
 

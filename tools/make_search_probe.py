@@ -159,9 +159,37 @@ def _replace(roboguide, name: str, path: Path) -> None:
         raise RuntimeError(f"{name} not loaded: {reason}")
 
 
+def _sampled_web(roboguide, name: str, start: float, switch: float, timeout: float) -> tuple[str, list[tuple]]:
+    """_sampled through CA_WEB (tools/roboguide.py watch): one HTTP call per sample, so the input is switched when
+    the TCP will be at `switch` one call later (its speed from the last two samples), not when it is past it."""
+    state: dict = {"armed": False, "done": False, "prev": None}
+    rows: list[tuple] = []
+
+    def step(ms: float, pose: tuple, _status: int, _ports: dict) -> None:
+        y = pose[1]
+        if not state["armed"] and y <= start + 5:
+            state["armed"] = True
+        ahead = y + (y - state["prev"][1]) if state["prev"] else y
+        if state["armed"] and not state["done"] and ahead >= switch:
+            roboguide.set_port("DI", 1, True, simulate=True)
+            state["done"] = True
+        state["prev"] = (ms, y)
+        if not rows or rows[-1][1:] != (round(y, 3), state["done"]):
+            rows.append((ms, round(y, 3), state["done"]))
+
+    _set_input(False)
+    try:
+        status = roboguide.watch(name, timeout, step)
+    finally:
+        _set_input(False)
+    return status, rows
+
+
 def _sampled(roboguide, name: str, start: float, switch: float, timeout: float = 120) -> tuple[str, list[tuple]]:
     """Run a program while the sampler switches DI[1] ON when the TCP's y reaches `switch` (once it has been
     near `start`): the run's status and the samples (ms, y, DI[1])."""
+    if roboguide.channel() == "web":
+        return _sampled_web(roboguide, name, start, switch, timeout)
     WORK.mkdir(parents=True, exist_ok=True)
     out, stop, script = WORK / "samples.csv", WORK / "samples.stop", WORK / "sampler.ps1"
     stop.unlink(missing_ok=True)
@@ -190,6 +218,11 @@ def _switched_at(rows: list[tuple]) -> float | None:
 
 
 def _set_input(value: bool) -> None:
+    import roboguide
+
+    if roboguide.channel() == "web":
+        roboguide.set_port("DI", 1, value, simulate=True)
+        return
     script = EARLY.replace("$VALUE", "$true" if value else "$false")
     subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=60, check=False)
 

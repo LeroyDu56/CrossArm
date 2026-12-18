@@ -11,7 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 import bg
 import cells
+import roboguide
 import robotstudio
+import run_all
 
 # --- tools/bg.py -----------------------------------------------------------------------------------------------------
 
@@ -107,6 +109,161 @@ def test_restore_puts_back_what_changed_only():
            "DO\t3\tTrue"]  # fmt: skip
     back, unset = cells.changed_lines(photo, now)
     assert back == [photo[0], photo[2], photo[4]] and unset == ["PR[2]"]
+
+
+def test_a_position_register_in_joints_is_put_back_too():
+    photo = ["PR\t3\tJoint\t0\t0\t0\t0\t-90\t0"]
+    back, unset = cells.changed_lines(photo, ["PR\t3\tJoint\t1\t0\t0\t0\t-90\t0"])
+    assert back == photo and unset == []
+
+
+# --- tools/roboguide.py and tools/run_all.py: the web channel (CA_WEB) ----------------------------------------------
+
+PRGSTATE = """TASK STATES:
+
+1      ATSHELL RUNNING @ 1071 in ATSHELL of ATSHELL
+
+2       CA_WEB status = ABORTED
+
+3        CA_RUN PAUSED @ 5 in MAIN of CA_RUN
+
+PROGRAM STATES:
+-BCKED8-      TP
+"""
+
+
+def test_the_tasks_are_read_in_prgstate():
+    assert roboguide.parse_tasks(PRGSTATE) == {"ATSHELL": ("RUNNING", 1071, "ATSHELL"), "CA_WEB": ("ABORTED", 0, ""),
+                                               "CA_RUN": ("PAUSED", 5, "MAIN")}  # fmt: skip
+
+
+def test_a_task_as_ca_web_gives_it():
+    assert roboguide.parse_task("task CA_RUN  1  12 MAIN") == (1, 12, "MAIN")
+    assert roboguide.parse_task("task CA_RUN none  7056") is None
+    assert roboguide.parse_task("") is None
+
+
+class _Answer:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self):
+        return self.body.encode("utf-8")
+
+
+def test_every_variable_goes_with_each_call_and_the_answer_ends_with_its_status(monkeypatch):
+    asked = []
+    monkeypatch.setattr(roboguide.urllib.request, "urlopen",
+                        lambda url, timeout: asked.append(url) or _Answer("R  1 i  5\nend getr  0\n"))  # fmt: skip
+    assert roboguide.web("getr", n=1, m=1) == (0, ["R  1 i  5"])
+    assert all(f"&{key}=" in asked[0] for key in ("s", "k", "n", "m", "t", "x", "c")) and "n=1&m=1" in asked[0]
+
+
+def test_a_karel_error_page_and_a_silent_server_are_told_apart(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(roboguide.urllib.request, "urlopen", lambda url, timeout: _Answer("<HTML>ERROR: Unable to run program</HTML>"))
+    with pytest.raises(OSError, match="Unable to run program") as error:
+        roboguide.web("version")
+    assert not isinstance(error.value, roboguide.WebDown)
+
+    def silent(url, timeout):
+        raise TimeoutError
+
+    monkeypatch.setattr(roboguide.urllib.request, "urlopen", silent)
+    with pytest.raises(roboguide.WebDown, match="restart the controller"):
+        roboguide.web("version")
+
+
+def test_the_channel_is_the_web_one_first_and_com_only_when_ca_web_cannot_run(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(roboguide, "CHANNEL", "")
+    for ready, com, chosen in (("", "", "web"), ("ktrans.exe not found", "", "com")):
+        monkeypatch.setattr(roboguide, "_chosen", None)
+        monkeypatch.setattr(roboguide, "helper_ready", lambda ready=ready: ready)
+        monkeypatch.setattr(roboguide, "com_connects", lambda com=com: com)
+        assert roboguide.channel() == chosen
+    monkeypatch.setattr(roboguide, "_chosen", None)
+    monkeypatch.setattr(roboguide, "com_connects", lambda: "The Robot Server run-time license is not valid.")
+    with pytest.raises(OSError, match="web: ktrans.exe not found; COM: The Robot Server"):
+        roboguide.channel()
+    monkeypatch.setattr(roboguide, "CHANNEL", "com")
+    assert roboguide.channel() == "com"
+
+
+def test_ca_web_answers_become_the_photo_lines():
+    assert run_all.parse_web_lines("R", ["R  1 i  5", "R  2 r  1.47200000"]) == ["R\t1\ti\t5", "R\t2\tr\t1.47200000"]
+    assert run_all.parse_web_lines("SR", ["SR  4  5 |a|b c|"]) == ["SR\t4\tYXxiIGM="]
+    assert run_all.parse_web_lines("PR", ["PR  1 c 1137.35791 -189.10700 1040.00000 -180.000000 0.0 10.0000000 |N U T, 0, 0, 0|",
+                                          "PR  2 j 0.0 0.0 0.0 0.0 -90.0000000 0.0", "PR  3 u"]) == [
+        "PR\t1\tTrue\t1137.35791\t-189.10700\t1040.00000\t-180.000000\t0.0\t10.0000000\tN U T, 0, 0, 0",
+        "PR\t2\tJoint\t0.0\t0.0\t0.0\t0.0\t-90.0000000\t0.0", "PR\t3\tFalse"]  # fmt: skip
+    assert run_all.parse_web_lines("UT", ["PR  97 c 1 2 3 4 5 6 |N U T, 0, 0, 0|"])[0].startswith("UT\t97\tTrue\t1\t2")
+    assert run_all.parse_web_lines("DO", ["IO  1  0", "IO  2  1"]) == ["DO\t1\tFalse", "DO\t2\tTrue"]
+
+
+def test_the_frames_are_counted_in_frame_dg():
+    text = ("DATE:     18-DEC-26 10:27 \n\nTool Frame\n   0.0     0.0     0.0     0.0     0.0     0.0 Grip\n"
+            "  40.0     -.0    85.0  -180.0     -.0  -160.0 Eoat8\n\nJog Frame\n   0.0     0.0     0.0     0.0     0.0     0.0 \n\n"
+            "User Frame\n1100.0   100.0   700.0     5.0    10.0  -135.0 UFrame1\n 943.2   -41.2   820.0  -180.0      .0   170.0 U2\n"
+            " 950.0   -60.0   820.0  -180.0     -.0  -160.0 U3\n\n\n")  # fmt: skip
+    assert run_all.frame_counts(text) == (2, 3)
+    assert run_all._ranges([1, 2, 3, 7, 9, 10]) == [(1, 3), (7, 7), (9, 10)]
+    copy = run_all._frames_program([("UT", 1, 98), ("UF", 2, 99)], to_frames=False)
+    assert "PR[98]=UTOOL[1] ;" in copy and "PR[99]=UFRAME[2] ;" in copy and "DEFAULT_GROUP\t= 1," in copy
+    assert "UFRAME[2]=PR[99] ;" in run_all._frames_program([("UF", 2, 99)], to_frames=True)
+
+
+def test_the_frames_pass_through_registers_that_are_set():
+    registers = ["PR\t1\tTrue\t0\t0\t0\t0\t0\t0\t", "PR\t2\tFalse", "PR\t3\tJoint\t0\t0\t0\t0\t0\t0", "PR\t4\tTrue\t1\t1\t1\t0\t0\t0\t"]
+    assert run_all._scratch(registers, 2) == [3, 4]
+    assert run_all._scratch(registers, 4) == []
+
+
+class _Cell:
+    """A fake robot for the supervision loop: the task states it goes through, and what was asked of it."""
+
+    def __init__(self, states):
+        self.states, self.asked = list(states), []
+
+    def task(self, name):
+        return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+
+
+def test_the_web_supervision_continues_a_written_pause_and_ends_on_the_last_pause(monkeypatch):
+    cell = _Cell([None, (0, 3, "CA_RUN"), (0, 2, "MAIN"), (1, 5, "MAIN"), (0, 6, "MAIN"), (1, 7, "CA_RUN"), (2, 0, "")])
+    monkeypatch.setattr(roboguide, "task", cell.task)
+    for name in ("reset", "abort_all"):
+        monkeypatch.setattr(roboguide, name, lambda name=name: cell.asked.append(name) or [])
+    monkeypatch.setattr(roboguide, "start", lambda name: cell.asked.append(f"start {name}") or 0)
+    monkeypatch.setattr(roboguide, "cont", lambda name: cell.asked.append(f"cont {name}") or 0)
+    monkeypatch.setattr(roboguide, "set_port", lambda *a, **k: cell.asked.append(f"port {a}") or 0)
+    monkeypatch.setattr(run_all.time, "sleep", lambda s: None)
+    lines = run_all._supervise_web({}, {"MAIN|4"}, set(), [("DI", 8, "ON")], timeout=30, stall=15, end=7)
+    outcome = run_all.parse_run(lines)
+    assert outcome.state == "done" and outcome.continued == 1 and outcome.seen == ["CA_RUN", "MAIN"]
+    assert cell.asked[:3] == ["reset", "port ('DI', 8, True)", "start CA_RUN"] and "cont CA_RUN" in cell.asked
+
+
+def test_watch_samples_until_the_task_ends(monkeypatch):
+    answers = iter(["task P none 7056", "task P  0  2 P", "task P  0  3 P", "task P  2  0 "])
+    seen = []
+
+    def web(op, **values):
+        if op in ("kcl", "run"):
+            return 0, []
+        return 0, ["POS 1.0 2.0 3.0 0 0 0 |N U T, 0, 0, 0|", next(answers), "IO  1  1"]
+
+    monkeypatch.setattr(roboguide, "web", web)
+    status = roboguide.watch("P", 10, lambda ms, pose, status, ports: seen.append((pose[1], status, ports)), ports=("DO", 1, 1))
+    assert status == "done" and seen[0] == (2.0, -1, {1: 1}) and [s[1] for s in seen] == [-1, 0, 0, 2]
 
 
 # --- tools/robotstudio.py (the bridge) -------------------------------------------------------------------------------

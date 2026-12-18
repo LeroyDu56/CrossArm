@@ -181,6 +181,9 @@ def touch_up(name: str, number: int) -> str:
     """The current position recorded into P[number] of the program, as SHIFT+TOUCHUP does on the pendant."""
     import roboguide
 
+    if roboguide.channel() == "web":  # CA_WEB: CURPOS into P[number] (OPEN_TPE, SET_POS_TPE)
+        status = roboguide.web("touchup", s=name.upper(), n=number)[0]
+        return "recorded" if status == 0 else f"not recorded: status {status}"
     script = _RECORD.format(host=roboguide.HOST, name=name, number=number)
     done = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
                           timeout=60, check=False)  # fmt: skip

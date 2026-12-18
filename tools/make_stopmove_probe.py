@@ -214,9 +214,63 @@ $w.Close()
 """
 
 
+def _sampled_web(numbers: dict[str, int], timeout: int = 90) -> list[str]:
+    """The SAMPLER's loop through CA_WEB (tools/roboguide.py watch): same lines."""
+    import roboguide
+
+    state = {"armed": False, "phase": 0, "t": 0.0, "last": ""}
+    lines: list[str] = []
+
+    def switch(name: str, on: bool) -> None:
+        roboguide.set_port("DI", numbers[name], on, simulate=True)
+
+    def step(ms: float, pose: tuple, status: int, _ports: dict) -> None:
+        x, y, z = pose[:3]
+        phase, since = state["phase"], state["t"]
+        if not state["armed"] and abs(x - 1100) < 0.5 and abs(y + 200) < 0.5:
+            state["armed"] = True
+        if state["armed"] and phase == 0 and x >= 1200 and y < -150:
+            switch("a", True)
+            state["phase"], state["t"] = 1, ms
+        elif phase == 1 and ms >= since + 2000:
+            switch("a", False)
+            state["phase"] = 2
+        elif phase == 2 and y >= -100:
+            switch("b", True)
+            state["phase"], state["t"] = 3, ms
+        elif phase == 3 and ms >= since + 300:
+            switch("b", False)
+            state["phase"] = 4
+        elif phase == 4 and ms >= since + 1500:
+            switch("e", True)
+            state["phase"] = 5
+        elif phase == 5 and y >= 100:
+            switch("e", False)
+            state["phase"], state["t"] = 6, ms
+        elif phase == 6 and ms >= since + 1500:
+            switch("e", True)
+            state["phase"] = 7
+        line = f"{x:.3f} {y:.3f} {z:.3f} {state['phase']} {status}"
+        if line != state["last"]:
+            lines.append(f"{ms:.0f} {line}")
+            state["last"] = line
+
+    for name in ("a", "b", "e"):
+        switch(name, False)
+    try:
+        roboguide.watch(PROGRAM, timeout, step, stop_on_pause=False, first_s=1)
+    finally:
+        for name in ("a", "b", "e"):
+            switch(name, False)
+            roboguide.unsimulate(numbers[name])
+    return lines
+
+
 def _sampled(work: Path, numbers: dict[str, int], timeout: int = 90) -> list[str]:
     import roboguide
 
+    if roboguide.channel() == "web":
+        return _sampled_web(numbers, timeout)
     script = work / "sampler.ps1"
     script.write_text(SAMPLER.format(host=roboguide.HOST), encoding="ascii")
     out = work / "samples.txt"

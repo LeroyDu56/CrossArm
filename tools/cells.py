@@ -9,8 +9,10 @@
 
 ROBOGUIDE (the FANUC cell): the robot answers on its web port (CROSSARM_RG_WEB) and is the R-1000iA/80F
 (CROSSARM_RG_MODEL) with the options the probes need (R632 KAREL, R648 User Socket Msg, J624 Remote TCP, read in
-VERSION.DG); FANUC's COM interface connects (it runs the programs and reads the registers); the robot has no program
-but its own (GETDATA, REQMENU, SENDDATA, SENDEVNT, SENDSYSV, -BCKED*-). Then a photo: the programs, the files of UD1:,
+VERSION.DG on the web server); a channel runs the programs and reads the registers (tools/roboguide.py: the KAREL
+program CA_WEB through the web server, loaded when missing; else FANUC's COM interface when its licence allows); the
+robot has no program but its own (GETDATA, REQMENU, SENDDATA, SENDEVNT, SENDSYSV, -BCKED*-) and CA_WEB. Then a
+photo: the programs, the files of UD1:,
 and (unless --no-registers) the numeric, string and position registers, tool and user frames, outputs and flags
 (1 to CROSSARM_PHOTO_IO, 256 by default), in local/logs/cell_photo.json.
 RobotStudio (the ABB station): the bridge answers (tools/robotstudio.py) with a station open, the controller started,
@@ -41,7 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PHOTO = ROOT / "local" / "logs" / "cell_photo.json"
 MODEL = os.environ.get("CROSSARM_RG_MODEL", "R-1000iA/80F")
 OPTIONS = {"R632": "KAREL", "R648": "User Socket Msg", "J624": "Remote TCP"}
-SYSTEM_PROGRAMS = {"GETDATA", "REQMENU", "SENDDATA", "SENDEVNT", "SENDSYSV"}
+SYSTEM_PROGRAMS = {"GETDATA", "REQMENU", "SENDDATA", "SENDEVNT", "SENDSYSV", roboguide.HELPER}  # CA_WEB stays loaded
 WEB_PORTS = ("80", "9000")  # the ports ROBOGUIDE has given this cell's web server
 PHOTO_IO = int(os.environ.get("CROSSARM_PHOTO_IO", "256"))
 
@@ -94,6 +96,14 @@ def _model_at(port: str) -> str | None:
         roboguide.WEB = kept
 
 
+def _ftp_answers() -> bool:
+    try:
+        roboguide._ftp().quit()
+        return True
+    except OSError:
+        return False
+
+
 def port_problem(port: str, found: str | None, elsewhere: dict[str, str | None]) -> str:
     """'' when the web port has the expected robot, else what is wrong and what to do."""
     if found == MODEL:
@@ -103,6 +113,12 @@ def port_problem(port: str, found: str | None, elsewhere: dict[str, str | None])
     if there:
         return f"web port {port}: {seen}; the {MODEL} answers on port {there[0]}: set CROSSARM_RG_WEB={there[0]}"
     return f"web port {port}: {seen}; open the {MODEL} cell alone in ROBOGUIDE (and set CROSSARM_RG_WEB to its port)"
+
+
+def channel_problem(reason: str) -> str:
+    """What to do when no channel runs programs (CA_WEB not answering, COM refused)."""
+    return (f"no channel to run programs: {reason} (CA_WEB needs ktrans and the web server; the COM interface "
+            "needs ROBOGUIDE's Robot Server licence)")  # fmt: skip
 
 
 def com_problem(answer: str) -> str:
@@ -122,7 +138,12 @@ def _roboguide(report: Report, registers: bool) -> None:
     port = roboguide.WEB.rsplit(":", 1)[-1]
     found = _model_at(port)
     if found != MODEL:
-        problems.append(port_problem(port, found, {p: _model_at(p) for p in WEB_PORTS if p != port}))
+        elsewhere = {p: _model_at(p) for p in WEB_PORTS if p != port}
+        problems.append(port_problem(port, found, elsewhere))
+        if found is None and not any(elsewhere.values()) and _ftp_answers():
+            problems.append("the robot's FTP answers but not its web server: a KAREL program called through the web "
+                            "server (CA_WEB) may have hung it; restart the controller (ROBOGUIDE: Robot > Restart "
+                            "Controller), then preflight again")  # fmt: skip
         return
     missing = missing_options(roboguide.page("md/VERSION.DG"))
     if missing:
@@ -131,6 +152,12 @@ def _roboguide(report: Report, registers: bool) -> None:
     import run_all
 
     try:
+        channel = roboguide.channel()
+        report.notes.append(f"roboguide: {roboguide.channel_note()}")
+    except OSError as exc:
+        problems.append(channel_problem(str(exc)))
+        return
+    try:
         programs = load_all.robot_programs()
     except OSError as exc:
         problems.append(f"FTP {roboguide.HOST}:{roboguide.FTP_PORT} not answering: {exc}")
@@ -138,16 +165,27 @@ def _roboguide(report: Report, registers: bool) -> None:
     others = foreign(programs)
     if others:
         problems.append(f"programs not the controller's own: {', '.join(others)} (python tools/cells.py clean deletes them)")
-    answer = (run_all._powershell(_COM_CHECK.format(host=roboguide.HOST), timeout=60) or ["error\tno answer"])[-1]
-    problem = com_problem(answer)
-    if problem:
-        problems.append(problem)
-    photo = {"web": port, "model": found, "programs": sorted(programs), "ud1": sorted(run_all.ud1_files())}
+    problem = ""
+    if channel == "com":
+        answer = (run_all._powershell(_COM_CHECK.format(host=roboguide.HOST), timeout=60) or ["error\tno answer"])[-1]
+        problem = com_problem(answer)
+        if problem:
+            problems.append(problem)
+    photo = {"web": port, "model": found, "channel": channel, "programs": sorted(programs),
+             "ud1": sorted(run_all.ud1_files())}  # fmt: skip
     if registers and not problem:
-        _, numerics, outputs, flags = answer.split("\t")
-        io = {"DO": set(range(1, min(int(outputs), PHOTO_IO) + 1)), "F": set(range(1, min(int(flags), PHOTO_IO) + 1))}
+        if channel == "com":
+            _, numerics, outputs, flags = answer.split("\t")
+            io = {"DO": set(range(1, min(int(outputs), PHOTO_IO) + 1)), "F": set(range(1, min(int(flags), PHOTO_IO) + 1))}
+        else:
+            io = run_all.io_ports(PHOTO_IO)
         start = time.monotonic()
-        photo["registers"] = run_all.snapshot(io)
+        try:
+            photo["registers"] = run_all.snapshot(io)
+        except OSError as exc:
+            problems.append(f"photo of the registers not taken: {exc}")
+            return
+        numerics = len([line for line in photo["registers"] if line.startswith("R\t")]) if channel == "web" else numerics
         photo["io"] = {kind: max(numbers, default=0) for kind, numbers in io.items()}
         report.notes.append(f"photo of {numerics} registers, frames, {len(io['DO'])} outputs and {len(io['F'])} flags "
                             f"in {time.monotonic() - start:.0f} s")  # fmt: skip
@@ -217,7 +255,7 @@ def changed_lines(photo: list[str], now: list[str]) -> tuple[list[str], list[str
         fields = line.split("\t")
         if current.get(tuple(fields[:2]), line) == line:
             continue
-        if fields[0] in ("PR", "UT", "UF") and fields[2] != "True":
+        if fields[0] in ("PR", "UT", "UF") and fields[2] == "False":
             kept.append(f"{fields[0]}[{fields[1]}]")
             continue
         back.append(line)
@@ -255,12 +293,18 @@ def _restore_roboguide(photo: dict) -> list[str]:
         if files:
             run_all.remove_ud1(files)
             out.append(f"roboguide: UD1: files deleted: {', '.join(sorted(files))}")
-        if "registers" in photo:
+        if "registers" in photo and photo.get("channel", "com") != roboguide.channel():
+            out.append(f"roboguide: registers NOT put back: the photo was taken through {photo.get('channel', 'com')}, "
+                       f"the channel is {roboguide.channel()} now (take a new photo: python tools/cells.py preflight)")  # fmt: skip
+        elif "registers" in photo:
             out.append("roboguide: speed override " + ("100 %" if run_all.set_override_back() else "NOT set back (set it on the pendant)"))
             io = {kind: set(range(1, last + 1)) for kind, last in photo["io"].items()}
+            if roboguide.channel() == "web":  # only the ports the robot has
+                ports = run_all.io_ports(max(photo["io"].values(), default=0))
+                io = {kind: io[kind] & ports[kind] for kind in io}
             back, unset = changed_lines(photo["registers"], run_all.snapshot(io))
             if back:
-                run_all._powershell(run_all.restore_script(back, set()), timeout=300)
+                run_all.put_back(back, set())
             out.append(f"roboguide: {len(back)} register(s), frame(s), output(s), flag(s) put back"
                        + (f"; set during the run, cannot be unset: {', '.join(unset)}" if unset else ""))  # fmt: skip
     except OSError as exc:
