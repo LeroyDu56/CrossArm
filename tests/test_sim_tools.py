@@ -117,6 +117,19 @@ def test_a_position_register_in_joints_is_put_back_too():
     assert back == photo and unset == []
 
 
+def test_a_tiny_value_a_few_units_off_in_its_twelfth_decimal_is_the_same():
+    photo = ["PR\t82\tTrue\t1009.39691\t3.42\t840\t180\t-.000001204765\t-160\tN U T, 0, 0, 0", "R\t5\tr\t1.25000000"]
+    now = ["PR\t82\tTrue\t1009.39691\t3.42\t840\t180\t-.000001204763\t-160\tN U T, 0, 0, 0", "R\t5\tr\t1.25000100"]
+    back, unset = cells.changed_lines(photo, now)
+    assert back == [photo[1]] and unset == []
+    assert not cells.same_line("PR\t1\tTrue\t1\tN U T", "PR\t1\tTrue\t1\tF U T")
+
+
+def test_the_robot_is_reached_by_its_address_not_localhost():
+    # localhost tries IPv6 first: two seconds lost on each call (measured), as many as CA_WEB calls
+    assert "localhost" not in roboguide.WEB
+
+
 # --- tools/roboguide.py and tools/run_all.py: the web channel (CA_WEB) ----------------------------------------------
 
 PRGSTATE = """TASK STATES:

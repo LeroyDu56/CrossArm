@@ -27,6 +27,7 @@ RobotStudio server running. probe_all, load_all and run_all call both (--no-pref
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -87,7 +88,7 @@ def missing_options(version: str) -> list[str]:
 def _model_at(port: str) -> str | None:
     """The robot answering on a web port (None when nothing answers there)."""
     kept = roboguide.WEB
-    roboguide.WEB = f"http://localhost:{port}"
+    roboguide.WEB = f"http://{roboguide.HOST}:{port}"
     try:
         return roboguide.model()
     except OSError:
@@ -246,6 +247,25 @@ def preflight(rg: bool = True, rs: bool = True, registers: bool = True) -> Repor
     return report
 
 
+def same_line(a: str, b: str) -> bool:
+    """Two photo lines alike, numbers within a float32 step: CA_WEB writes a value below 1 with 12 decimals at most
+    (KAREL's limit, measured), so a tiny orientation (-.000001204765) comes back a few units off in its last digit."""
+    if a == b:
+        return True
+    left, right = a.split("\t"), b.split("\t")
+    if len(left) != len(right):
+        return False
+    for x, y in zip(left, right, strict=True):
+        if x == y:
+            continue
+        try:
+            if not math.isclose(float(x), float(y), rel_tol=1e-7, abs_tol=1e-9):
+                return False
+        except ValueError:
+            return False
+    return True
+
+
 def changed_lines(photo: list[str], now: list[str]) -> tuple[list[str], list[str]]:
     """(lines of the photo to put back, names that cannot be): a register's line, by kind and number, that differs
     now. A position register, tool or user frame set since but never set in the photo cannot be unset through COM."""
@@ -253,7 +273,7 @@ def changed_lines(photo: list[str], now: list[str]) -> tuple[list[str], list[str
     back, kept = [], []
     for line in photo:
         fields = line.split("\t")
-        if current.get(tuple(fields[:2]), line) == line:
+        if same_line(current.get(tuple(fields[:2]), line), line):
             continue
         if fields[0] in ("PR", "UT", "UF") and fields[2] == "False":
             kept.append(f"{fields[0]}[{fields[1]}]")
@@ -282,7 +302,7 @@ def _restore_roboguide(photo: dict) -> list[str]:
 
     out = []
     kept = roboguide.WEB
-    roboguide.WEB = f"http://localhost:{photo['web']}"
+    roboguide.WEB = f"http://{roboguide.HOST}:{photo['web']}"
     try:
         extra = sorted(load_all.robot_programs() - set(photo["programs"]))
         for name in extra:

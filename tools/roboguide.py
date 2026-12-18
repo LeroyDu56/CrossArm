@@ -46,12 +46,12 @@ from pathlib import Path
 # The first virtual robot started takes the usual ports; another one gets its own (seen in netstat:
 # web 9001, FTP 9125...). The COM interface reaches the first one only: keep one cell open.
 HOST = os.environ.get("CROSSARM_RG_HOST", "127.0.0.1")
-WEB = f"http://localhost:{os.environ.get('CROSSARM_RG_WEB', '9000')}"
+WEB = f"http://{HOST}:{os.environ.get('CROSSARM_RG_WEB', '9000')}"
 FTP_PORT = int(os.environ.get("CROSSARM_RG_FTP", "21"))
 CHANNEL = os.environ.get("CROSSARM_RG_CHANNEL", "").lower()  # '' = chosen once (web first)
 HELPER = "CA_WEB"
 HELPER_SOURCE = Path(__file__).with_name("ca_web.kl")
-HELPER_VERSION = "CA_WEB 2"  # what op=version answers: a CA_WEB answering otherwise is loaded again
+HELPER_VERSION = "CA_WEB 3"  # what op=version answers: a CA_WEB answering otherwise is loaded again
 HELPER_TIMEOUT = 20  # s: every op answers at once (none waits on the robot)
 _KEYS = ("s", "k", "n", "m", "t", "x", "y", "z", "w", "p", "r", "c")
 PORTS = {"DI": 1, "DO": 2, "F": 35}  # KAREL port types (the COM interface numbers them alike)

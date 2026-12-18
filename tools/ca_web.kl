@@ -78,7 +78,8 @@ BEGIN
   RETURN(out)
 END to_real
 
--- A real with 9 significant digits: enough to give a REAL back as it was.
+-- A real with 9 significant digits: enough to give a REAL back as it was. Below 1: more decimals, but KAREL writes
+-- 12 at most (measured): a value below 0.001 comes back within 1e-12.
 ROUTINE put_real(value : REAL)
 VAR
   digits : INTEGER
@@ -89,6 +90,10 @@ BEGIN
   WHILE (size >= 10) AND (digits > 0) DO
     size = size / 10
     digits = digits - 1
+  ENDWHILE
+  WHILE (size > 0) AND (size < 1) AND (digits < 20) DO
+    size = size * 10
+    digits = digits + 1
   ENDWHILE
   WRITE resp(' ', value::0::digits)
 END put_real
@@ -302,6 +307,9 @@ BEGIN
         values[4] = to_real(w)
         values[5] = to_real(p)
         values[6] = to_real(r)
+        values[7] = 0  -- unused axes: unset, they stop CNV_REL_JPOS (INTP-311, measured)
+        values[8] = 0
+        values[9] = 0
         CNV_REL_JPOS(values, joints, status)
         SET_JPOS_REG(a, joints, status, 1)
       ELSE
@@ -344,7 +352,7 @@ BEGIN
       ENDFOR
       WRITE resp(CR)
     CASE (20):  -- version
-      WRITE resp('CA_WEB 2', CR)
+      WRITE resp('CA_WEB 3', CR)
     CASE (21):  -- touchup
       OPEN_TPE(s, TPE_RWACC, TPE_RDREJ, open_id, status)
       IF status = 0 THEN
