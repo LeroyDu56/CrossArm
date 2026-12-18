@@ -181,9 +181,8 @@ def touch_up(name: str, number: int) -> str:
     """The current position recorded into P[number] of the program, as SHIFT+TOUCHUP does on the pendant."""
     import roboguide
 
-    if roboguide.channel() == "web":  # CA_WEB: CURPOS into P[number] (OPEN_TPE, SET_POS_TPE)
-        status = roboguide.web("touchup", s=name.upper(), n=number)[0]
-        return "recorded" if status == 0 else f"not recorded: status {status}"
+    if roboguide.channel() == "web":  # LPOS in the point's frames (TP), then into P[number] (CA_WEB, SET_POS_TPE)
+        return roboguide.touch_up(name, number)
     script = _RECORD.format(host=roboguide.HOST, name=name, number=number)
     done = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
                           timeout=60, check=False)  # fmt: skip
@@ -362,7 +361,7 @@ def summary() -> str:
     for parts in (line.split() for line in lines):
         if parts[0] == "lpos" and parts[2] != "none" and parts[1] in expected:
             gaps.append(math.dist(tuple(map(float, parts[2:5])), expected[parts[1]][:3]))
-    return (f"touched up on the robot (COM Record), reconverted: {len(gaps)} moves within {max(gaps, default=0):.4f} mm"
+    return (f"touched up on the robot (as SHIFT+TOUCHUP), reconverted: {len(gaps)} moves within {max(gaps, default=0):.4f} mm"
             " of the points written (taught kept, changed one theoretical), .LS and .TP read back alike")
 
 

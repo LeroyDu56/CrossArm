@@ -51,7 +51,7 @@ FTP_PORT = int(os.environ.get("CROSSARM_RG_FTP", "21"))
 CHANNEL = os.environ.get("CROSSARM_RG_CHANNEL", "").lower()  # '' = chosen once (web first)
 HELPER = "CA_WEB"
 HELPER_SOURCE = Path(__file__).with_name("ca_web.kl")
-HELPER_VERSION = "CA_WEB 3"  # what op=version answers: a CA_WEB answering otherwise is loaded again
+HELPER_VERSION = "CA_WEB 4"  # what op=version answers: a CA_WEB answering otherwise is loaded again
 HELPER_TIMEOUT = 20  # s: every op answers at once (none waits on the robot)
 _KEYS = ("s", "k", "n", "m", "t", "x", "y", "z", "w", "p", "r", "c")
 PORTS = {"DI": 1, "DO": 2, "F": 35}  # KAREL port types (the COM interface numbers them alike)
@@ -300,8 +300,12 @@ def abort(name: str) -> int:
 
 
 def reset() -> int:
-    """RESET, as the pendant's key does (KCL from inside the controller): alarms cleared."""
-    return web("kcl", s="RESET")[0]
+    """RESET, as the pendant's key does (KCL from inside the controller): alarms cleared. The KCL answers before the
+    controller has left its error state: a run asked at once can be refused (INTP-105 MCTL-003 system is in error
+    status, measured once in some fifty runs), hence the wait."""
+    status = web("kcl", s="RESET")[0]
+    time.sleep(0.5)
+    return status
 
 
 def abort_all() -> list[str]:
@@ -333,9 +337,9 @@ def unsimulate(number: int) -> int:
 
 def watch(name: str, timeout: float, step=None, ports: tuple[str, int, int] | None = None, stop_on_pause: bool = True,
           ended_ms: float = 0, first_s: float = 0) -> str:  # fmt: skip
-    """Run a program (RESET first) and sample, through CA_WEB, its TCP (CURPOS), its task and `ports` (kind, first,
-    last) until it ends: one HTTP call per sample (the COM samplers read faster: a rule switching an input on a
-    position reacts one call later). `step(ms, pose, status, ports)` is called on each sample (pose x, y, z, w, p, r;
+    """Run a program (RESET first) and sample, through CA_WEB, the flange in the world frame (CURPOS), its task and
+    `ports` (kind, first, last) until it ends: one HTTP call per sample (the COM samplers read faster: a rule
+    switching an input on a position reacts one call later). `step(ms, pose, status, ports)` is called on each sample (pose x, y, z, w, p, r;
     status -1 before the task exists; ports {number: value}) and may switch inputs (set_port). The run ends when the
     task has been aborted for `ended_ms` (after `first_s` seconds), on a pause (`stop_on_pause`), or at `timeout`:
     'done', 'paused at line N', 'timeout', or 'refused: ...'."""
@@ -365,12 +369,43 @@ def watch(name: str, timeout: float, step=None, ports: tuple[str, int, int] | No
 
 
 def curpos() -> tuple[float, ...]:
-    """The TCP (x, y, z, w, p, r) in the current user frame and tool (CURPOS)."""
+    """The flange (x, y, z, w, p, r) in the world frame: CA_WEB's CURPOS, whose frames stay identity (measured)."""
     _, lines = web("curpos")
     for line in lines:
         if line.startswith("POS"):
             return tuple(float(v) for v in line.split()[1:7])
     raise OSError(f"{HELPER} curpos: no position")
+
+
+TOUCH = "CA_TCH"  # PR[k]=LPOS in the frames of the point touched up
+
+
+def touch_up(program: str, number: int) -> str:
+    """The robot's position recorded into P[number] of a TP program, in that point's own user frame and tool, as
+    SHIFT+TOUCHUP does: a TP program CA_TCH selects them and writes LPOS into the last position register (put back
+    after), then CA_WEB copies it into the point. 'recorded', or why not."""
+    import run_all
+
+    found = re.search(rf"P\[{number}(?::[^\]]*)?\]\s*\{{\s*GP1:\s*UF\s*:\s*(\d+),\s*UT\s*:\s*(\d+)",
+                      page(f"md/{program.upper()}.LS"))  # fmt: skip
+    if not found:
+        return f"not recorded: no P[{number}] in {program}"
+    scratch = run_all._count("md/POSREG.VA")
+    _, kept = web("getpr", n=scratch, m=scratch)
+    body = [f"UFRAME_NUM={found[1]}", f"UTOOL_NUM={found[2]}", f"PR[{scratch}]=LPOS"]
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / f"{TOUCH}.LS"
+        path.write_text(run_all._ls(TOUCH, body, ""), "ascii")
+        why = load(path)
+    status = why or run(TOUCH, 30)
+    release(TOUCH)
+    delete(TOUCH)
+    if status != "done":
+        return f"not recorded: {TOUCH} {status}"
+    recorded = web("touchup", s=program.upper(), n=number, m=scratch)[0]
+    if kept and (back := run_all.parse_web_lines("PR", kept)) and back[0].split("\t")[2] != "False":
+        run_all._put_back_registers(back)
+    return "recorded" if recorded == 0 else f"not recorded: status {recorded}"
 
 
 def same_as_loaded(path: Path) -> bool:

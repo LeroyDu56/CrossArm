@@ -20,9 +20,11 @@
 --   getpr n m, setpr n k(c|j) x..r c   position registers (cartesian with configuration, or joints in x..r)
 --   getio t n m, setio t n s        ports of type t (1 DI, 2 DO, 35 F): value 0/1
 --   sim t n s, unsim t n            simulate a port with value s / stop simulating it; getsim t n m
---   curpos           the TCP (CURPOS: current user frame and tool) and the joints
+--   curpos           the FLANGE in the WORLD frame (CURPOS of this program: its $UFRAME and $UTOOL stay identity,
+--                    and a program naming them is refused at load, VARS-034: measured) and the joints
 --   sample s t n m   curpos, then task s (when given), then ports n..m of type t (when n > 0): one call per sample
---   touchup s n      the current position into P[n] of TP program s (as SHIFT+TOUCHUP)
+--   touchup s n m    position register m into P[n] of TP program s, its frames kept: roboguide.touch_up fills m
+--                    with LPOS in P[n]'s own frames first (TP), as SHIFT+TOUCHUP records
 --   version
 -- A simulator only: the same page on a real robot would run its programs and change its registers.
 PROGRAM ca_web
@@ -352,12 +354,14 @@ BEGIN
       ENDFOR
       WRITE resp(CR)
     CASE (20):  -- version
-      WRITE resp('CA_WEB 3', CR)
+      WRITE resp('CA_WEB 4', CR)
     CASE (21):  -- touchup
-      OPEN_TPE(s, TPE_RWACC, TPE_RDREJ, open_id, status)
+      cart = GET_POS_REG(to_int(m), status, 1)
       IF status = 0 THEN
-        ext = CURPOS(0, 0, 1)
-        SET_POS_TPE(open_id, to_int(n), ext, status)
+        OPEN_TPE(s, TPE_RWACC, TPE_RDREJ, open_id, status)
+      ENDIF
+      IF status = 0 THEN
+        SET_POS_TPE(open_id, to_int(n), cart, status)
         CLOSE_TPE(open_id, ival)
       ENDIF
   ELSE:
