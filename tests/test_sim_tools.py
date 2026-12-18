@@ -194,6 +194,19 @@ def test_a_karel_error_page_and_a_silent_server_are_told_apart(monkeypatch):
         roboguide.web("version")
 
 
+def test_ca_web_aborted_by_the_program_it_started_is_a_start_and_a_read_is_asked_again(monkeypatch):
+    import pytest
+
+    answers = iter(["", "R  1 i  5\nend getr  0\n"])
+    monkeypatch.setattr(roboguide.urllib.request, "urlopen", lambda url, timeout: _Answer(next(answers)))
+    monkeypatch.setattr(roboguide.time, "sleep", lambda s: None)
+    assert roboguide.web("getr", n=1, m=1) == (0, ["R  1 i  5"])
+    monkeypatch.setattr(roboguide.urllib.request, "urlopen", lambda url, timeout: _Answer(""))
+    assert roboguide.start("KRERRRNG") == 0
+    with pytest.raises(roboguide.HelperAborted):
+        roboguide.web("setr", n=1, k="i", s=0)
+
+
 def test_the_channel_is_the_web_one_first_and_com_only_when_ca_web_cannot_run(monkeypatch):
     import pytest
 

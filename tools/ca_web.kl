@@ -87,6 +87,10 @@ VAR
   digits : INTEGER
   size : REAL
 BEGIN
+  IF UNINIT(value) THEN  -- a position register cleared (PR[n] never set): '*' (INTP-311 otherwise, measured)
+    WRITE resp(' *')
+    RETURN
+  ENDIF
   digits = 8
   size = ABS(value)
   WHILE (size >= 10) AND (digits > 0) DO
@@ -287,15 +291,19 @@ BEGIN
             WRITE resp(CR)
           ELSE
             cart = GET_POS_REG(i, status, 1)
-            WRITE resp('PR ', i, ' c')
-            put_real(cart.x)
-            put_real(cart.y)
-            put_real(cart.z)
-            put_real(cart.w)
-            put_real(cart.p)
-            put_real(cart.r)
-            CNV_CONF_STR(cart.config_data, tval)
-            WRITE resp(' |', tval, '|', CR)
+            IF (status <> 0) OR UNINIT(cart.x) THEN
+              WRITE resp('PR ', i, ' u', CR)
+            ELSE
+              WRITE resp('PR ', i, ' c')
+              put_real(cart.x)
+              put_real(cart.y)
+              put_real(cart.z)
+              put_real(cart.w)
+              put_real(cart.p)
+              put_real(cart.r)
+              CNV_CONF_STR(cart.config_data, tval)
+              WRITE resp(' |', tval, '|', CR)
+            ENDIF
           ENDIF
         ENDIF
       ENDFOR
@@ -354,7 +362,7 @@ BEGIN
       ENDFOR
       WRITE resp(CR)
     CASE (20):  -- version
-      WRITE resp('CA_WEB 4', CR)
+      WRITE resp('CA_WEB 5', CR)
     CASE (21):  -- touchup
       cart = GET_POS_REG(to_int(m), status, 1)
       IF status = 0 THEN

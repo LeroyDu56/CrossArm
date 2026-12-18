@@ -51,7 +51,7 @@ FTP_PORT = int(os.environ.get("CROSSARM_RG_FTP", "21"))
 CHANNEL = os.environ.get("CROSSARM_RG_CHANNEL", "").lower()  # '' = chosen once (web first)
 HELPER = "CA_WEB"
 HELPER_SOURCE = Path(__file__).with_name("ca_web.kl")
-HELPER_VERSION = "CA_WEB 4"  # what op=version answers: a CA_WEB answering otherwise is loaded again
+HELPER_VERSION = "CA_WEB 5"  # what op=version answers: a CA_WEB answering otherwise is loaded again
 HELPER_TIMEOUT = 20  # s: every op answers at once (none waits on the robot)
 _KEYS = ("s", "k", "n", "m", "t", "x", "y", "z", "w", "p", "r", "c")
 PORTS = {"DI": 1, "DO": 2, "F": 35}  # KAREL port types (the COM interface numbers them alike)
@@ -177,9 +177,28 @@ class WebDown(OSError):
     """The robot's web server does not answer (as opposed to CA_WEB answering wrong)."""
 
 
+class HelperAborted(OSError):
+    """CA_WEB answered nothing: an error of global severity (ABORT.G: VARS-024, ROUT-04x...) in a program it had just
+    started aborted every task, CA_WEB with it, while it answered (measured: the karel probe's error cases)."""
+
+
+_READS = ("state", "sample", "getr", "getsr", "getpr", "getio", "getsim", "curpos", "version")  # asked again
+
+
 def web(op: str, **values: object) -> tuple[int, list[str]]:
     """Call CA_WEB: (status, lines it wrote). Every variable is given (a KAREL variable keeps its value between
-    calls). OSError when the web server does not answer or CA_WEB does not run."""
+    calls). OSError when the web server does not answer or CA_WEB does not run; HelperAborted when CA_WEB was aborted
+    while it answered (a read is asked once more first)."""
+    try:
+        return _web(op, values)
+    except HelperAborted:
+        if op not in _READS:
+            raise
+        time.sleep(0.2)
+        return _web(op, values)
+
+
+def _web(op: str, values: dict[str, object]) -> tuple[int, list[str]]:
     query = {key: "" for key in _KEYS} | {key: str(value) for key, value in values.items()}
     url = f"{WEB}/KAREL/ca_web?" + urllib.parse.urlencode({"op": op, **query}, quote_via=urllib.parse.quote)
     try:
@@ -191,7 +210,9 @@ def web(op: str, **values: object) -> tuple[int, list[str]]:
     except OSError as exc:  # refused, reset: nothing answers on the port
         raise WebDown(f"the robot's web server at {WEB} does not answer: {exc}") from exc
     lines = [line.rstrip() for line in body.splitlines() if line.strip()]
-    if not lines or not lines[-1].startswith(f"end {op} "):
+    if not lines:
+        raise HelperAborted(f"{HELPER} {op}: empty answer (aborted while it answered)")
+    if not lines[-1].startswith(f"end {op} "):
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", body)).strip()
         raise OSError(f"{HELPER} {op}: {text[:200] or 'empty answer'}")
     return int(lines[-1].split()[-1]), lines[:-1]
@@ -288,11 +309,17 @@ def parse_task(line: str) -> tuple[int, int, str] | None:
 
 def start(name: str) -> int:
     """Run a program from its first line (RUN_TASK, motion group 1): 0, or the controller's status."""
-    return web("run", s=name.upper())[0]
+    try:
+        return web("run", s=name.upper())[0]
+    except HelperAborted:
+        return 0  # started: its own global error aborted CA_WEB (the error log says it, as for any run)
 
 
 def cont(name: str) -> int:
-    return web("cont", s=name.upper())[0]
+    try:
+        return web("cont", s=name.upper())[0]
+    except HelperAborted:
+        return 0  # continued: same as start()
 
 
 def abort(name: str) -> int:
@@ -336,20 +363,28 @@ def unsimulate(number: int) -> int:
 
 
 def watch(name: str, timeout: float, step=None, ports: tuple[str, int, int] | None = None, stop_on_pause: bool = True,
-          ended_ms: float = 0, first_s: float = 0) -> str:  # fmt: skip
+          ended_ms: float = 0, first_s: float = 0, period_ms: float = 0) -> str:  # fmt: skip
     """Run a program (RESET first) and sample, through CA_WEB, the flange in the world frame (CURPOS), its task and
     `ports` (kind, first, last) until it ends: one HTTP call per sample (the COM samplers read faster: a rule
-    switching an input on a position reacts one call later). `step(ms, pose, status, ports)` is called on each sample (pose x, y, z, w, p, r;
-    status -1 before the task exists; ports {number: value}) and may switch inputs (set_port). The run ends when the
-    task has been aborted for `ended_ms` (after `first_s` seconds), on a pause (`stop_on_pause`), or at `timeout`:
-    'done', 'paused at line N', 'timeout', or 'refused: ...'."""
+    switching an input on a position reacts one call later). `step(ms, pose, status, ports)` is called on each
+    sample (pose x, y, z, w, p, r; status -1 before the task exists; ports {number: value}) and may switch inputs
+    (set_port). The run ends when the task has been aborted for `ended_ms` (after `first_s` seconds), on a pause
+    (`stop_on_pause`), or at `timeout`: 'done', 'paused at line N', 'timeout', or 'refused: ...'.
+    `period_ms`: at least that long between two samples. Measured: CA_WEB called back to back slows the virtual
+    controller's own clock (WAIT 1.00(sec) lasted 1.37 s of the PC's, a KAREL CALL + WAIT 3.00 4.07 s; 0.95 s and
+    3.33 s with 100 ms between calls): a probe timing the controller samples more slowly."""
     reset()
     refused = start(name)
     if refused:
         return f"refused: RUN_TASK status {refused}"
     began, ended = time.monotonic(), None
     kind, first, last = ports or ("DO", 0, 0)
+    asked = 0.0
     while (elapsed := time.monotonic() - began) < timeout:
+        if (wait := asked + period_ms / 1000 - time.monotonic()) > 0:
+            time.sleep(wait)
+            elapsed = time.monotonic() - began
+        asked = time.monotonic()
         _, lines = web("sample", s=name.upper(), t=PORTS[kind], n=first, m=last)
         pose = next((tuple(float(v) for v in line.split()[1:7]) for line in lines if line.startswith("POS")), ())
         found = next((parse_task(line) for line in lines if line.startswith("task ")), None)

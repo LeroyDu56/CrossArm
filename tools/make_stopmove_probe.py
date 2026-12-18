@@ -250,6 +250,9 @@ def _sampled_web(numbers: dict[str, int], timeout: int = 90) -> list[str]:
         elif phase == 6 and ms >= since + 1500:
             switch("e", True)
             state["phase"] = 7
+        if ms - state.get("prev", ms) > 400:  # one call answered late: the virtual controller stood still meanwhile
+            lines.append(f"gap {state['prev']:.0f} {ms:.0f}")
+        state["prev"] = ms
         line = f"{x:.3f} {y:.3f} {z:.3f} {state['phase']} {status}"
         if line != state["last"]:
             lines.append(f"{ms:.0f} {line}")
@@ -258,7 +261,7 @@ def _sampled_web(numbers: dict[str, int], timeout: int = 90) -> list[str]:
     for name in ("a", "b", "e"):
         switch(name, False)
     try:
-        roboguide.watch(PROGRAM, timeout, step, stop_on_pause=False, first_s=1)
+        roboguide.watch(PROGRAM, timeout, step, stop_on_pause=False, first_s=1, period_ms=50)  # times the robot
     finally:
         for name in ("a", "b", "e"):
             switch(name, False)
@@ -362,21 +365,33 @@ def _samples(found: dict[str, str]) -> list[tuple[float, float, float, float, in
     """(s, x, y, z, phase of the inputs, task status) in the order read."""
     out = []
     for key in sorted(k for k in found if re.fullmatch(r"s\d{4}", k)):
+        if found[key].startswith("gap "):
+            continue
         t, x, y, z, phase, status = found[key].split()
         out.append((float(t) / 1000, float(x), float(y), float(z), int(phase), int(status)))
     return out
 
 
-def _stops(samples) -> list[tuple[float, float, tuple[float, float, float]]]:
+def _gaps(found: dict[str, str]) -> list[tuple[float, float]]:
+    """(from, to) in s of each sample through CA_WEB that answered late: about every 30 s one call takes ~0.8 s and
+    the whole virtual controller, motion included, stands still that long (measured), which is no StopMove."""
+    return [(int(v.split()[1]) / 1000, int(v.split()[2]) / 1000) for k, v in found.items()
+            if re.fullmatch(r"s\d{4}", k) and v.startswith("gap ")]  # fmt: skip
+
+
+def _stops(samples, gaps=()) -> list[tuple[float, float, tuple[float, float, float]]]:
     """(from, to, where) of each time the robot stood still for more than 0.5 s away from the three points, from
-    its first arrival on smStart on (the MoveJ there and the fine points do not count)."""
+    its first arrival on smStart on (the MoveJ there and the fine points do not count); the controller's own stalls
+    (`gaps`) do not count in the time."""
     first = next((i for i, s in enumerate(samples) if math.dist(s[1:4], START) <= 0.05), len(samples))
     stops, begin = [], first
     for i in range(first + 1, len(samples) + 1):
         if i < len(samples) and math.dist(samples[i][1:4], samples[begin][1:4]) <= STILL_MM:
             continue
-        t0, t1, where = samples[begin][0], samples[i - 1][0], samples[begin][1:4]
-        if t1 - t0 > 0.5 and min(math.dist(where, p) for p in (START, CORNER, END)) > 0.05:
+        t0, t1, where = samples[begin][0], samples[i - 1][0], samples[i - 1][1:4]  # where it stood: the first
+        # sample of a stand can be on the last hundredth of a millimetre of its deceleration (sampled every 50 ms)
+        stalled = sum(max(0.0, min(t1, b) - max(t0, a)) for a, b in gaps)
+        if t1 - t0 - stalled > 0.5 and min(math.dist(where, p) for p in (START, CORNER, END)) > 0.05:
             stops.append((t0, t1, where))
         begin = i
     return stops
@@ -402,7 +417,7 @@ def analysis(found: dict[str, str]) -> dict[str, float]:
     out["path_mm"] = max(min(_off_line(s[1:4], START, CORNER), _off_line(s[1:4], CORNER, END))
                          for s in samples[first:])  # fmt: skip
     out["end_mm"] = math.dist(samples[-1][1:4], END)
-    for i, (t0, t1, where) in enumerate(_stops(samples)):
+    for i, (t0, t1, where) in enumerate(_stops(samples, _gaps(found))):
         out.update({f"stop{i}_from": t0, f"stop{i}_to": t1, f"stop{i}_x": where[0], f"stop{i}_y": where[1]})
     return out
 
@@ -428,7 +443,7 @@ def verdict(found: dict[str, str]) -> str:
         return "; ".join([*wrong, "no position read"])
     stops = [_stop(a, i) for i in range(4)]
     if None in stops or _stop(a, 4) is not None:
-        return "; ".join([*wrong, f"{sum(s is not None for s in stops)} stops of the robot, 4 expected"])
+        return "; ".join([*wrong, f"{sum(_stop(a, i) is not None for i in range(20))} stops of the robot, 4 expected"])
     (a0, a1, ax, ay), (l0, l1, lx, ly), (b0, b1, bx, by), (e0, e1, ex, ey) = stops  # type: ignore[misc]
     if not (a0 - a["t1"] < 0.6 and abs(a1 - a["t2"]) < 0.6 and 1200 < ax < 1300 and abs(ay - START[1]) < 0.5):
         wrong.append(f"diStopA stop {a0:.2f}-{a1:.2f} s at x {ax:.1f}, input on {a['t1']:.2f}-{a['t2']:.2f} s")

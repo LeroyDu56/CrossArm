@@ -283,7 +283,7 @@ def parse_web_lines(kind: str, lines: list[str]) -> list[str]:
             out.append(f"SR\t{match[1]}\t" + base64.b64encode(match[3][: int(match[2])].encode("utf-8")).decode("ascii"))
         elif kind in ("PR", "UT", "UF") and (match := re.match(r"PR\s+(\d+)\s+([cju])(.*)$", line)):
             rest = match[3].strip()
-            if match[2] == "u":
+            if match[2] == "u" or "*" in rest.split():  # never set, or cleared since
                 out.append(f"{kind}\t{match[1]}\tFalse")
             elif match[2] == "j":
                 out.append(f"{kind}\t{match[1]}\tJoint\t" + "\t".join(rest.split()))
