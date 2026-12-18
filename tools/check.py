@@ -45,13 +45,30 @@ def _steps(args: list[str]) -> dict[str, list[str]]:
     return steps
 
 
+def _fault(lines: list[str]) -> str:
+    """'Windows fatal exception: access violation in test_x' from faulthandler's report, '' when there is none."""
+    start = next((i for i, line in enumerate(lines) if line.startswith(("Windows fatal exception", "Fatal Python error"))), None)
+    if start is None:
+        return ""
+    test = next((m[1] for line in lines[start:] if (m := re.search(r'^\s*File ".*", line \d+ in (test_\w+)', line))), "")
+    return lines[start].strip() + (f" in {test}" if test else "")
+
+
 def _summary(name: str, code: int, text: str) -> tuple[str, list[str]]:
     """(one-line verdict, detail lines worth showing)."""
     lines = [line for line in text.splitlines() if line.strip()]
     last = lines[-1] if lines else ""
     if name == "pytest":
-        tail = next((line.strip("= ") for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), last)
-        return tail, [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+        totals = next((line.strip("= ") for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), "")
+        failures = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+        fault = _fault(lines)
+        if not fault:
+            return totals or last, failures
+        if code == 0:
+            # pytest's faulthandler prints a Windows exception raised in native code (a WMI query of the platform
+            # module, a DLL) even when that code handles it and the run goes on: every test passed.
+            return f"{totals} (faulthandler printed {fault}: handled, the run went on)", failures
+        return (f"{totals} after {fault}" if totals else f"crashed: {fault}"), [fault, *failures]
     if name == "ruff":
         if code == 0:
             return "clean", []

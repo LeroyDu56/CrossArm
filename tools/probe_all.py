@@ -110,7 +110,8 @@ probe, everything else in local/logs/probe_all.log):
 
 Every register a probe reads is set to 0 first, so that no result can be left over from an earlier run.
 The programs loaded are deleted at the end. The probes overwrite tool frames 1 to 10, user frames 1 to 9, and
-position registers: use a test cell. The virtual pendant must be OFF.
+position registers: use a test cell. The virtual pendant must be OFF, the speed override at 100 % (the times of
+GROUPS and of the timing probes are taken at 100 %; a program's OVERRIDE=n% stays on the controller after it).
 
 Usage:  python tools/probe_all.py [--summary] [probe | group ...]      (default: all of them, ~35 min)
         python tools/probe_all.py --groups                             (the groups, the time each takes)

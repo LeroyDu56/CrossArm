@@ -46,6 +46,14 @@ def test_the_starting_program_goes_home_then_frames_then_main_and_ends_on_a_paus
     assert "CALL SETUP_FRAMES" not in bare and "P[1]{" not in bare and "LINE_COUNT\t= 3;" in bare
 
 
+def test_the_override_is_set_back_at_the_end():
+    """OVERRIDE=30% stays on the controller after the run (the probes then ran 2.7 times slower): a program with no
+    motion group sets it back to 100 %, and is deleted with the others."""
+    text = run_all.override_reset()
+    assert text.startswith("/PROG  CA_OVR\n") and "   1:  OVERRIDE=100% ;" in text
+    assert "DEFAULT_GROUP\t= *,*,*,*,*;" in text and "LINE_COUNT\t= 1;" in text and "/POS\n/END" in text
+
+
 def test_presets_and_their_mistakes():
     assert run_all.presets("R2=10 F1=ON, DI[8]=on do3=OFF R4=-2.5") == [
         ("R", 2, "10"), ("F", 1, "ON"), ("DI", 8, "ON"), ("DO", 3, "OFF"), ("R", 4, "-2.5")]  # fmt: skip

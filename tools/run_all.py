@@ -41,6 +41,7 @@ import load_all
 import roboguide
 
 WRAPPER = "CA_RUN"
+OVERRIDE_RESET = "CA_OVR"  # sets the speed override back at the end: OVERRIDE=n% stays after the run
 _WAIT_DI = re.compile(r"\bDI\[(\d+)(?::[^\]]*)?\]=(ON|OFF)")
 _WRITES = re.compile(r"\b(DO|F)\[(\d+)(?::[^\]]*)?\]=")
 
@@ -102,12 +103,23 @@ def wrapper(main: str, setup: bool, override: int, home: bool = True) -> str:
     moves = ["UFRAME_NUM=0", "UTOOL_NUM=1", "J P[1] 100% FINE"] if home else []
     body = [f"OVERRIDE={override}%", *moves, *(["CALL SETUP_FRAMES"] if setup else []), f"CALL {main.upper()}", "PAUSE"]
     pos = ("P[1]{\n   GP1:\n\tUF : 0, UT : 1,\t\n\t" + HOME + "\n};\n") if home else ""
+    return _ls(WRAPPER, body, pos)
+
+
+def override_reset(percent: int = 100) -> str:
+    """The .LS of the program run at the end: the OVERRIDE instruction of CA_RUN changes the controller's general
+    override for good (measured: the probes run 2.7 times slower after a run at 30 %), and it cannot be read
+    beforehand (VARS-034 on $MCR.$GENOVERRIDE), so it is set back to 100 %, the override the probes are timed at."""
+    return _ls(OVERRIDE_RESET, [f"OVERRIDE={percent}%"], "", group="*")
+
+
+def _ls(name: str, body: list[str], pos: str, group: str = "1") -> str:
     lines = "\n".join(f"{i:4d}:  {line} ;" for i, line in enumerate(body, 1))
-    return ("/PROG  CA_RUN\n/ATTR\nOWNER\t\t= MNEDITOR;\nCOMMENT\t\t= \"CrossArm run\";\nPROG_SIZE\t= 0;\n"
+    return (f"/PROG  {name}\n/ATTR\nOWNER\t\t= MNEDITOR;\nCOMMENT\t\t= \"CrossArm run\";\nPROG_SIZE\t= 0;\n"
             "FILE_NAME\t= ;\nVERSION\t\t= 0;\nLINE_COUNT\t= " + str(len(body)) + ";\nMEMORY_SIZE\t= 0;\n"
             "PROTECT\t\t= READ_WRITE;\nTCD:  STACK_SIZE\t= 0,\n      TASK_PRIORITY\t= 50,\n      TIME_SLICE\t= 0,\n"
             "      BUSY_LAMP_OFF\t= 0,\n      ABORT_REQUEST\t= 0,\n      PAUSE_REQUEST\t= 0;\n"
-            "DEFAULT_GROUP\t= 1,*,*,*,*;\nCONTROL_CODE\t= 00000000 00000000;\n/MN\n" + lines + "\n/POS\n" + pos + "/END\n")  # fmt: skip
+            f"DEFAULT_GROUP\t= {group},*,*,*,*;\nCONTROL_CODE\t= 00000000 00000000;\n/MN\n" + lines + "\n/POS\n" + pos + "/END\n")  # fmt: skip
 
 
 def presets(text: str) -> list[tuple[str, int, str]]:
@@ -422,7 +434,7 @@ def main(argv: list[str]) -> int:
     print(f"robot {robot}: {len(before)} programs; {len(todo.files)} to load, run {', '.join(mains)}"
           f"{' after SETUP_FRAMES' if setup else ''} at {override} % override; {len(initial)} registers set to their RAPID initial value")  # fmt: skip
     scratch = Path(folders[0]) / f"{WRAPPER}.LS"
-    names = sorted({p.stem.upper() for p in todo.files} | {WRAPPER})
+    names = sorted({p.stem.upper() for p in todo.files} | {WRAPPER, OVERRIDE_RESET})
     simulated = {n for items in scenarios for kind, n, _ in items if kind == "DI"}
     results = []
     try:
@@ -453,6 +465,11 @@ def main(argv: list[str]) -> int:
             print(f"  [{main}{' ' + label if label else ''}] {describe(outcome, by_name)}")
     finally:
         roboguide.release(WRAPPER)
+        scratch.write_text(override_reset(), "ascii")
+        reset = scratch.with_name(f"{OVERRIDE_RESET}.LS")
+        scratch.replace(reset)
+        override_back = not load_all._Log().load(reset) and roboguide.run(OVERRIDE_RESET, 30) == "done"
+        reset.unlink(missing_ok=True)
         restored = _powershell(restore_script(saved, simulated), timeout=300)[-1]
         left = load_all.remove(names)
         scratch.unlink(missing_ok=True)
@@ -461,7 +478,9 @@ def main(argv: list[str]) -> int:
     after = load_all.robot_programs()
     for name in left:
         print(f"  not deleted: {name}")
-    print(f"{len(results)} run(s); registers, frames and I/O {restored}; robot back to {len(after)} programs"
+    if not override_back:
+        print(f"  speed override NOT set back to 100 % ({OVERRIDE_RESET} did not run): set it on the pendant")
+    print(f"{len(results)} run(s); registers, frames and I/O {restored}{'; override 100 %' if override_back else ''}; robot back to {len(after)} programs"
           + (f"; files written and deleted: {', '.join(sorted(written))}" if written else ""))
     return 0 if results and all(o.state in ("done", "aborted", "cycling", "restarting") for o in results) else 1
 

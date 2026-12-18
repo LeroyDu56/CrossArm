@@ -15,7 +15,8 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   speed override, a joint move home, SETUP_FRAMES, the registers the report asks to set, then the main program or
   any entry program, with or without arguments), answers WAITs on digital inputs and written PAUSEs as the cell
   and the operator would, says where each run ends or stops and why (robot reach or axis limit, I/O the cell lacks,
-  the program), then puts back registers, frames, flags, outputs and files and deletes what it loaded.
+  the program), then puts back registers, frames, flags, outputs and files and deletes what it loaded. It also
+  sets the speed override back to 100 % at the end: the controller keeps the reduced override after the run.
 - A point moved to with a tool (or work object) kept in a bank register, past the controller's count, and exactly
   on J6 = 180: its CONFIG is turn 1, as for a tool selected by its own number (it was 0, and the controller
   refused the move with MOTN-018). Worked out only for a tool no program changes.
