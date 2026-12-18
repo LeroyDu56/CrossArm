@@ -19,6 +19,7 @@ Output layout, created next to the input unless an output folder is given:
         crossarm_summary.json   the machine summary a later conversion compares itself with
       TP/                       when asked: the .TP of every task, made by FANUC MakeTP (fanuc/maketp.py)
       KAREL/                    --karel: the KAREL library programs the tasks call, .kl and .pc (fanuc/ktrans.py)
+      PACK/                     --pack: the commissioning pack, a copy ordered for the USB stick (pack.py)
 
 Each task folder also holds crossarm_points.json: the points written, for a later conversion keeping the
 positions touched up on the robot (--keep-taught, convert/taught.py).
@@ -30,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from crossarm import pack as commissioning
 from crossarm.backup import Source, TaskSource, open_source
 from crossarm.convert import ConversionConfig, ConversionResult, build_mapping, build_report, convert, run_summary
 from crossarm.convert.blockers import Blocker
@@ -173,6 +175,7 @@ class RunOutput:
     controller: ControllerUsage | None = None  # the target controller's programs, when given
     licence: LicenceStatus | None = None  # the licence the conversion ran under
     config: ConversionConfig | None = None  # as the conversion ran: speeds and zones chosen for the robot
+    pack: Path | None = None  # --pack: the commissioning pack folder (crossarm.pack)
 
     @property
     def programs(self) -> int:
@@ -393,10 +396,12 @@ def run(
     tp: TpRequest | None = None,
     keep: KeepTaught | None = None,
     karel: KarelRequest | None = None,
+    pack: bool = False,
 ) -> RunOutput:
     """Convert; with `tp`, also write the programs as .TP with FANUC MakeTP (fanuc/maketp.py), in TP/; with `keep`,
     keep the positions touched up on the robot (convert/taught.py). With config.karel, the KAREL programs called are
-    written in KAREL/, compiled as `karel` says (default: for the robot of `tp`, else the newest version installed)."""
+    written in KAREL/, compiled as `karel` says (default: for the robot of `tp`, else the newest version installed).
+    With `pack`, the commissioning pack is written in PACK/ besides (crossarm.pack): the rest is written the same."""
     given, lines = list(paths), []
     user_log = log
 
@@ -503,10 +508,14 @@ def run(
                                        shared, others, licence, (tp, folder / TP_FOLDER) if tp else None,
                                        keeping, (karel, folder / ktrans.FOLDER) if config.karel and karel else None,
                                        warning, options, previous.get(task.name)))  # fmt: skip
+        written = None
+        if pack:  # a copy of what was written, ordered for the USB stick, with its README and checklist
+            parts = [commissioning.TaskPart(t.task, t.result, t.tp, t.karel) for t in tasks if t.result is not None]
+            written = commissioning.write(folder, source.name, parts, config, licence, log)
         log(f"Output: {folder}")
         # What a user can send when a result looks wrong: stays next to the report.
         (folder / "crossarm_log.txt").write_text(log_text(given, fanuc, lines), encoding="utf-8")
-        return RunOutput(source.name, source.kind, folder, tasks, eio_path, controller, licence, config)
+        return RunOutput(source.name, source.kind, folder, tasks, eio_path, controller, licence, config, written)
 
 
 def earlier_outputs(folder: Path, base: Path | None) -> list[Path]:

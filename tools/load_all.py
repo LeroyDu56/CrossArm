@@ -13,6 +13,8 @@ the end (also when a load fails, and also one of the same name the robot had bef
     CROSSARM_RG_WEB=80 python tools/load_all.py crossarm_<name> [more output folders] [--batch N] [--keep]
                                                 [--no-preflight] [--bg TAG]
 
+A commissioning pack (convert --pack: crossarm_<name>/PACK) is loaded as its README says, in the order its
+crossarm_pack.json lists (KAREL, SETUP_FRAMES, the programs); the order of both comes from crossarm.pack.load_order.
 A CALL to a program the integrator provides (`external_routines` of crossarm_mapping.json, with a "program")
 is listed apart: it is expected missing. `--batch N` loads N programs at a time and removes them before the next
 batch (for a cell short of memory or of program slots; the CALL check then counts every program loaded in any
@@ -22,64 +24,28 @@ program but its own; --no-preflight: not). --bg TAG: in the background (tools/bg
 The same channels on a real robot would change its programs: use it on a simulator only.
 """
 
-import json
 import math
 import re
 import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent / "src"))
 
 import bg
 import roboguide
 
+from crossarm.pack import LoadOrder, load_order
+
 _CALL = re.compile(r"^\s*\d+:\s*(?![!/])[^!\n]*?\b(?:CALL|RUN) ([A-Z][A-Z0-9_]*)", re.MULTILINE)  # not in a remark
-SETUP = "SETUP_FRAMES"
 
 
-@dataclass
-class Plan:
-    """What to load, in order, and what the programs call."""
-
-    karel: list[Path] = field(default_factory=list)  # .pc, loaded first
-    programs: list[Path] = field(default_factory=list)  # .LS, SETUP_FRAMES first
-    provided: set[str] = field(default_factory=set)  # programs the integrator writes: not in the output
-    missing_pc: list[Path] = field(default_factory=list)  # a .kl with no .pc (ktrans was not there)
-
-    @property
-    def files(self) -> list[Path]:
-        return self.karel + self.programs
-
-
-def plan(folders: list[Path]) -> Plan:
-    """The files of conversion output folders, in loading order. A folder holds .LS files and, for a backup with
-    several tasks, one sub-folder per task; KAREL/ holds the .kl and the .pc ktrans made of them."""
-    result = Plan()
-    seen: dict[str, Path] = {}
-    for folder in folders:
-        for kl in sorted(folder.glob("KAREL/*.kl")):
-            pc = kl.with_suffix(".pc")
-            if pc.exists():
-                result.karel.append(pc)
-            elif "%INCLUDE" not in kl.read_text("ascii", "replace") and kl.stem != "ca_lib":
-                result.missing_pc.append(kl)
-        for path in sorted([*folder.glob("*.LS"), *folder.glob("*/*.LS")], key=lambda p: (p.stem != SETUP, p.stem)):
-            if path.parent.name in ("TP", "KAREL"):
-                continue
-            if path.stem.upper() in seen and seen[path.stem.upper()].read_bytes() != path.read_bytes():
-                raise ValueError(f"two different programs named {path.stem}: {seen[path.stem.upper()]} and {path}")
-            if path.stem.upper() not in seen:
-                seen[path.stem.upper()] = path
-                result.programs.append(path)
-        for mapping in [folder / "crossarm_mapping.json", *folder.glob("*/crossarm_mapping.json")]:
-            if mapping.exists():
-                routines = json.loads(mapping.read_text("utf-8")).get("external_routines") or {}
-                result.provided |= {r["program"].upper() for r in routines.values()
-                                    if isinstance(r, dict) and r.get("program")}  # fmt: skip
-    result.programs.sort(key=lambda p: p.stem != SETUP)  # stable: SETUP_FRAMES first, then by folder
-    return result
+def plan(folders: list[Path]) -> LoadOrder:
+    """The files of conversion output folders, or of commissioning packs (convert --pack: the order its
+    crossarm_pack.json gives, as its README says), in loading order: crossarm.pack.load_order, the one place the
+    order is worked out."""
+    return load_order(folders)
 
 
 def calls(path: Path) -> set[str]:

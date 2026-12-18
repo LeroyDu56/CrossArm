@@ -3,6 +3,15 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
+## Unreleased
+
+- `convert --pack` (and the "Commissioning pack" box of the window): a `PACK` folder to copy to a USB stick, the
+  programs in the order the robot loads them (KAREL programs, SETUP_FRAMES, the programs of each task, the `.TP`
+  beside them with `--tp`), with a one-page `README.txt` (loading order, robot options the programs need, what to
+  set before running) and the commissioning checklist as a page of its own. Without `--pack` nothing changes.
+- `tools/load_all.py` loads a commissioning pack in its README's order; a KAREL program left uncompiled is now
+  reported instead of being skipped silently.
+
 ## 1.15.0 — 2026-12-18
 
 Proof on the controller: every program converted from the test corpus loaded in full on a FANUC controller in

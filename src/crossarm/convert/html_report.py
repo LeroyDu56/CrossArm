@@ -1508,3 +1508,28 @@ def build_html_report(result: ConversionResult, config: ConversionConfig, source
         f"{_cockpit(result, config, menu)}\n{_NOJS}\n{page}\n"
         f"</main>\n<script>{_JS}{CHECKLIST_JS}{TAUGHT_JS}</script>\n</body>\n</html>\n"
     )
+
+
+_LINK = re.compile(r'<a href="#[^"]*"[^>]*>(.*?)</a>')
+_PACK_CSS = "#ck-csv { display: none !important; }"  # the CSV export is the report's (window.CrossArm.csv)
+
+
+def build_checklist_page(result: ConversionResult, config: ConversionConfig, *, title: str, lead: list[str],
+                         identity: str, tp: TpExport | None = None, tp_where: str = "",
+                         karel: KarelExport | None = None, karel_where: str = "") -> str:  # fmt: skip
+    """The commissioning checklist alone, as the report's "site checklist" prints it: a page of its own for the
+    commissioning pack (crossarm.pack), ticked in the browser or printed. `lead`: lines said under the title (the
+    verdict, the licence); `identity`: as the report's, the ticks are kept under it. The links to the report's lines
+    are left as text: the page is read without the report."""
+    _, _, body = checklist_section(result, config, set(), identity=identity, tp=tp, tp_where=tp_where, karel=karel,
+                                   karel_where=karel_where)  # fmt: skip
+    body = _LINK.sub(r"\1", body)
+    said = "".join(f"<p>{_e(line)}</p>" for line in lead)
+    return (
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{_e(title)}</title>\n<style>{MARKDOWN_CSS}{_CSS}{CHECKLIST_CSS}{_PACK_CSS}</style>\n</head>\n"
+        f'<body><main>\n<header class="top">\n<h1>{_e(title)}</h1>\n{said}\n</header>\n'
+        f'<section id="checklist">\n{body}\n</section>\n'
+        "</main>\n<script>document.documentElement.classList.add('js');" + CHECKLIST_JS + "</script>\n</body>\n</html>\n"
+    )

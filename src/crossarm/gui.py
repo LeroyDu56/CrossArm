@@ -287,6 +287,7 @@ class App(tk.Tk):
         self.keep: list[Path] = []
         self.keep_check: pipeline.KeepCheck | None = None
         self.karel = tk.BooleanVar(self, value=False)  # --karel
+        self.with_pack = tk.BooleanVar(self, value=False)  # --pack
         # Routines making a move and something else: convert their calls as the move? Ticked in the
         # window after a first conversion; overrides the mapping file for this input.
         self.move_choices: dict[str, bool] = {}
@@ -310,6 +311,7 @@ class App(tk.Tk):
         style = ttk.Style(self)
         style.configure("Card.TButton", background=CARD_BG, font=(FONT, 9))
         style.configure("Card.TCheckbutton", background=CARD_BG, font=(FONT, 9))
+        style.configure("Body.TCheckbutton", background=BODY_BG, font=(FONT, 9))
         style.configure("TProgressbar", thickness=6)
 
     def _build(self) -> None:
@@ -402,6 +404,11 @@ class App(tk.Tk):
             relief="flat", padx=26, pady=7, cursor="hand2", borderwidth=0,
         )  # fmt: skip
         self.convert_button.pack(side="right")
+        # --pack: the PACK folder for the USB stick, ordered, with its README and checklist (crossarm.pack).
+        self.pack_box = ttk.Checkbutton(action, text="Commissioning pack", variable=self.with_pack,
+                                        style="Body.TCheckbutton")  # fmt: skip
+        self.pack_box.pack(side="right", padx=(0, 14))
+        self.inputs.append(self.pack_box)
         self.convert_button.bind("<Enter>", lambda _: self._hover(True))
         self.convert_button.bind("<Leave>", lambda _: self._hover(False))
         self.progress = ttk.Progressbar(action, mode="indeterminate", length=160)
@@ -496,8 +503,12 @@ class App(tk.Tk):
         self.results.pack(side="top", fill="both", expand=True)
         panel = self.results.inner
         self._text(panel, "Conversion done", size=11, bold=True, wrap=RESULT_WRAP)
-        self._text(panel, f"Saved in {summary.folder.name}, next to your input.", colour=MUTED, pad=(0, 10),
-                   wrap=RESULT_WRAP)
+        self._text(panel, f"Saved in {summary.folder.name}, next to your input.", colour=MUTED,
+                   pad=(0, 2 if run.pack else 10), wrap=RESULT_WRAP)  # fmt: skip
+        if run.pack is not None:  # --pack
+            self._text(panel, f"Commissioning pack: the {run.pack.name} folder in it, to copy to a USB stick. Its "
+                       "README.txt gives the loading order and what to set.", colour=MUTED, pad=(0, 10),
+                       wrap=RESULT_WRAP)  # fmt: skip
 
         tiles = tk.Frame(panel, bg=CARD_BG)
         tiles.pack(fill="x", pady=(0, 10))
@@ -791,7 +802,7 @@ class App(tk.Tk):
         tp = TpRequest(self.tp_robot) if self.tp_robot else None
         keep = pipeline.KeepTaught(list(self.keep), mapping) if self.keep else None
         choices = dict(self.move_choices)
-        karel = self.karel.get()
+        karel, pack = self.karel.get(), self.with_pack.get()
 
         def log(line: str) -> None:
             self.messages.put(("log", line))
@@ -801,7 +812,7 @@ class App(tk.Tk):
             config.move_routines.update(choices)
             config.karel = karel
             return "done", pipeline.run(source, config=config, log=log, fanuc=list(target) if target else None,
-                                        tp=tp, keep=keep)  # fmt: skip
+                                        tp=tp, keep=keep, pack=pack)  # fmt: skip
 
         self._run(work, "convert")
 

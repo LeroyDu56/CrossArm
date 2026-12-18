@@ -6,7 +6,7 @@
     crossarm parse FILE [--format pseudo|json] [-o OUT]
     crossarm stats PATH [PATH ...]
     crossarm convert BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--routine NAME ...] [--fanuc TARGET]
-                     [--tp] [--tp-robot ROBOT] [--keep-taught PATH] [--karel]
+                     [--tp] [--tp-robot ROBOT] [--keep-taught PATH] [--karel] [--pack]
     crossarm diagnose BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--eio EIO.cfg] [--fanuc TARGET] [--karel]
     crossarm anonymize BACKUP|FILES [-o FILE.zip] [--seed N] [--keep-geometry] [--scramble-tools]
                        [--write-mapping FILE] [--eio EIO.cfg]
@@ -118,6 +118,12 @@ def _build_parser() -> argparse.ArgumentParser:
              "programs, in a KAREL folder, compiled by FANUC ktrans (installed with ROBOGUIDE) when it is there, for "
              "the --tp-robot robot's software, else the newest version installed. The robot needs the KAREL option "
              "(R632)",
+    )  # fmt: skip
+    p_conv.add_argument(
+        "--pack", action="store_true",
+        help="also write the commissioning pack: a PACK folder to copy to a USB stick, the programs in the order "
+             "the robot loads them (KAREL programs, SETUP_FRAMES, the programs, the .TP beside them with --tp), with "
+             "README.txt (the order, the robot options needed, what to set before running) and CHECKLIST.html",
     )  # fmt: skip
     p_conv.set_defaults(handler=_cmd_convert)
 
@@ -238,11 +244,13 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         tp = TpRequest(args.tp_robot) if args.tp or args.tp_robot else None
         keep = pipeline.KeepTaught(args.keep_taught, args.map) if args.keep_taught else None
         output = pipeline.run(args.paths, args.output, config, args.routine, args.eio, fanuc=args.fanuc, tp=tp,
-                              keep=keep)  # fmt: skip
+                              keep=keep, pack=args.pack)  # fmt: skip
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"CrossArm: {exc}", file=sys.stderr)
         return 2
     print(f"{output.programs} programs, {output.todo} TODO: see crossarm_report.html in each folder")
+    if output.pack is not None:
+        print(f"Commissioning pack: {output.pack} (read its README.txt first)")
     return 1 if any(task.syntax_errors for task in output.tasks) else 0
 
 

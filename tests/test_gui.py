@@ -63,6 +63,7 @@ def app(window, monkeypatch):
     window.move_choices = {}
     window.keep, window.keep_check = [], None
     window.karel.set(False)
+    window.with_pack.set(False)
     window.busy = window.convert_after_inspection = False
     window.step_source.status.config(text="")
     window._show_what_you_get()
@@ -281,6 +282,19 @@ def test_the_output_folder_is_written_next_to_the_input(app, module):
     folder = Path(app.last.folder)
     assert folder.parent == module.parent
     assert (folder / "crossarm_log.txt").exists()
+    assert not (folder / "PACK").exists() and app.last.pack is None  # the box is off by default
+
+
+def test_the_commissioning_pack_box_writes_the_pack(app, module):
+    assert app.pack_box in app.inputs
+    app.with_pack.set(True)
+    app.choose_source([module])
+    settle(app)
+    app.convert()
+    settle(app)
+    pack = Path(app.last.folder) / "PACK"
+    assert app.last.pack == pack and (pack / "README.txt").is_file() and (pack / "CHECKLIST.html").is_file()
+    assert any(t.startswith("Commissioning pack: the PACK folder in it") for t in texts(app.right))
 
 
 def test_a_licence_file_is_installed_from_the_window(app, tmp_path, monkeypatch):

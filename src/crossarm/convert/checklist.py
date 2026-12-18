@@ -689,11 +689,16 @@ _GROUPS = (
 )
 
 
-def checklist_section(result: ConversionResult, config: ConversionConfig, anchors: set[tuple[str, int]], *,
-                      identity: str, tp: TpExport | None = None, tp_where: str = "", karel: KarelExport | None = None,
-                      karel_where: str = "") -> tuple[str, str, str]:  # fmt: skip
-    """The section of the page: (id, menu label, HTML). `anchors`: the RAPID lines the page shows (links lead
-    there); `identity`: what tells this report from another (the ticks are kept under it)."""
+def group_counts(result: ConversionResult, config: ConversionConfig, *, tp: TpExport | None = None,
+                 karel: KarelExport | None = None) -> list[tuple[str, str, int]]:  # fmt: skip
+    """(group id, title, items) of each group the checklist has, in its order: what the commissioning pack's
+    README sums up (crossarm.pack)."""
+    return [(gid, title, len(items)) for gid, title, _, items in _groups(result, config, set(), tp, "", karel, "")]
+
+
+def _groups(result: ConversionResult, config: ConversionConfig, anchors: set[tuple[str, int]], tp: TpExport | None,
+            tp_where: str, karel: KarelExport | None, karel_where: str) -> list[tuple[str, str, str, list[_Item]]]:  # fmt: skip
+    """(id, title, intro, items) of each group that has items, in the order commissioning goes."""
     places = _Places(result, anchors)
     built = {
         "load": _loading(result, tp, tp_where),
@@ -710,13 +715,17 @@ def checklist_section(result: ConversionResult, config: ConversionConfig, anchor
         "motion": _motion(result, config, places),
         "assumptions": _assumptions(result, places),
     }
+    return [(gid, title, *built[gid]) for gid, title in _GROUPS if built[gid][1]]
+
+
+def checklist_section(result: ConversionResult, config: ConversionConfig, anchors: set[tuple[str, int]], *,
+                      identity: str, tp: TpExport | None = None, tp_where: str = "", karel: KarelExport | None = None,
+                      karel_where: str = "") -> tuple[str, str, str]:  # fmt: skip
+    """The section of the page: (id, menu label, HTML). `anchors`: the RAPID lines the page shows (links lead
+    there); `identity`: what tells this report from another (the ticks are kept under it)."""
     groups, total, ids = [], 0, set()
-    number = 0
-    for gid, title in _GROUPS:
-        intro, items = built[gid]
-        if not items:
-            continue
-        number += 1
+    built = _groups(result, config, anchors, tp, tp_where, karel, karel_where)
+    for number, (gid, title, intro, items) in enumerate(built, 1):
         rows = []
         for item in items:
             digest = hashlib.sha1(f"{gid}|{item.key}".encode()).hexdigest()[:10]
