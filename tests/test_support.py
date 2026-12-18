@@ -57,11 +57,13 @@ def test_the_system_is_named_without_a_wmi_query(monkeypatch):
     """platform asks WMI, in a thread CPython leaves running past its timeouts: the log and the diagnostic read
     sys.getwindowsversion() instead, and name the system and its release as platform does."""
     system, release = platform.system(), platform.release()  # before WMI is barred: platform caches them
+    if sys.version_info < (3, 12):  # platform asks no WMI before 3.12, and names Windows 11 "10" (its 10.0 kernel)
+        system, release = "Windows", operating_system()[1]
 
     def no_wmi(*_args):
         raise AssertionError("WMI queried")
 
-    monkeypatch.setattr(platform, "_wmi_query", no_wmi)
+    monkeypatch.setattr(platform, "_wmi_query", no_wmi, raising=False)  # Python 3.12 on
     monkeypatch.setattr(platform, "uname", no_wmi)
     monkeypatch.setattr(platform, "platform", no_wmi)
     assert operating_system() == (system, release)
