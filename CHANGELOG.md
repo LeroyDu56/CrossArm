@@ -20,6 +20,9 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
 - A point moved to with a tool (or work object) kept in a bank register, past the controller's count, and exactly
   on J6 = 180: its CONFIG is turn 1, as for a tool selected by its own number (it was 0, and the controller
   refused the move with MOTN-018). Worked out only for a tool no program changes.
+- The system named in crossarm_log.txt, crossarm_error.txt and the diagnostic (Windows and its release) is read
+  from Windows directly, the same words as before: Python's platform module asked a WMI service for it, in a
+  thread left running when the answer is slow (a loaded computer), alongside the conversion.
 
 ## 1.14.0 — 2026-10-14
 

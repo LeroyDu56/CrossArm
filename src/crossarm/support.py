@@ -27,7 +27,37 @@ from crossarm import __version__
 def environment() -> str:
     """'CrossArm 1.0.0 · Python 3.12.7 · Windows-11-10.0.26200-SP0 · frozen exe'"""
     frozen = " · CrossArm.exe" if getattr(sys, "frozen", False) else ""
-    return f"CrossArm {__version__} · Python {platform.python_version()} · {platform.platform()}{frozen}"
+    return f"CrossArm {__version__} · Python {platform.python_version()} · {_platform()}{frozen}"
+
+
+# Windows releases as the platform module names them: (first version, name), newest first.
+_CLIENT_RELEASES = (((10, 1, 0), "post11"), ((10, 0, 22000), "11"), ((6, 4, 0), "10"))
+_SERVER_RELEASES = (((10, 1, 0), "post2025Server"), ((10, 0, 26100), "2025Server"), ((10, 0, 20348), "2022Server"),
+                    ((10, 0, 17763), "2019Server"), ((6, 4, 0), "2016Server"))  # fmt: skip
+
+
+def operating_system() -> tuple[str, str]:
+    """('Windows', '11'): the system and its release, the values platform.system() and platform.release() give.
+
+    On Windows they are read from sys.getwindowsversion(). platform asks WMI instead: a COM query in a thread of its
+    own, which CPython leaves running when it does not answer within its timeouts (often on a loaded computer), in a
+    process that converts on. Not worth it for two words of a log.
+    """
+    if sys.platform != "win32":
+        return platform.system() or "unknown", platform.release()
+    windows = sys.getwindowsversion()
+    version = (windows.major, windows.minor, windows.build)
+    releases = _CLIENT_RELEASES if windows.product_type == 1 else _SERVER_RELEASES
+    return "Windows", next((name for first, name in releases if first <= version), f"{windows.major}.{windows.minor}")
+
+
+def _platform() -> str:
+    """'Windows-11-10.0.26200-SP0', as platform.platform() writes it (without WMI on Windows)."""
+    if sys.platform != "win32":
+        return platform.platform()
+    windows = sys.getwindowsversion()
+    system, release = operating_system()
+    return f"{system}-{release}-{windows.major}.{windows.minor}.{windows.build}-SP{windows.service_pack_major}"
 
 
 def log_text(inputs: Iterable[Path], target: Iterable[Path], lines: Iterable[str]) -> str:
