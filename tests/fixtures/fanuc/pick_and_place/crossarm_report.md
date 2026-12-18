@@ -66,7 +66,7 @@ Counted per RAPID instruction, comments and declarations left out. Converted: wr
 | posture converted with the measured axis conventions | 2 | 40 % | joint targets (MoveAbsJ) converted with the measured axis conventions (J3 absolute, J4/J5… |
 | I/O signal without a mapping | 1 | 20 % | 'DI_PartReady' assumed to be a digital input from its name |
 | instruction options dropped | 1 | 20 % | WaitTime options ignored: InPos |
-| TPWrite showing a value | 1 | 20 % | TPWrite value not shown (MESSAGE displays fixed text only): \Num:=nSlot |
+| TPWrite showing a value | 1 | 20 % | TPWrite value not shown (MESSAGE displays fixed text only): \Num:=nSlot (converts with --… |
 
 ### Controller capacity
 
@@ -196,6 +196,6 @@ Automatic numbers start at 1: pin them with a mapping file (`--map`) to avoid cl
 | MAIN | 35 | WARNING | 'DI_PartReady' assumed to be a digital input from its name |
 | PLACE | 64 | WARNING | WaitTime options ignored: InPos |
 | PLACE | 65 | TODO | GOTO is not supported — `GOTO skip_log;` |
-| PLACE | 66 | WARNING | TPWrite value not shown (MESSAGE displays fixed text only): \Num:=nSlot |
+| PLACE | 66 | WARNING | TPWrite value not shown (MESSAGE displays fixed text only): \Num:=nSlot (converts with --karel: CA_TPWRITE shows it on the USER screen) |
 | PLACE | 67 | TODO | labels (GOTO targets) are not supported — `skip_log:` |
 | PLACE | 68 | TODO | ERROR handlers are not supported — `ERROR IF ERRNO=ERR_WAIT_MAXTIME RETRY; RAISE;` |

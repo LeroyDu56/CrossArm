@@ -60,7 +60,7 @@ def test_a_whole_assignment_is_told_by_the_data_type():
 
 
 def test_warnings_are_grouped_separately_from_todos():
-    result = run('TPWrite "count "\\Num:=nCount;\nTPWrite "other "\\Num:=nCount;', "VAR num nCount:=0;")
+    result = run('nCount:=nCount+1;\nTPWrite "count "\\Num:=nCount;\nTPWrite "other "\\Num:=nCount;', "VAR num nCount:=0;")
     assert result.todo_count == 0
     assert result.grouped("TODO") == []
     assert [(c, n) for c, n, _ in result.grouped("WARNING")] == [(Blocker.MESSAGE_VALUE, 2)]

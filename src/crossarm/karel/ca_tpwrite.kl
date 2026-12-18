@@ -1,0 +1,241 @@
+-- SPDX-FileCopyrightText: 2026 Enzo LEROY
+-- SPDX-License-Identifier: BUSL-1.1
+--
+-- CALL CA_TPWRITE(op, d, part, ...): RAPID's TPWrite of a text with a value, for a TP program. Written by
+-- CrossArm (--karel).
+--
+--   op  1: a whole line; 2: the first part of a line, 3: a part after it, 4: the last part. The line is written
+--       on the USER screen (KAREL WRITE TPDISPLAY, a new line after it) once whole, and the USER screen brought
+--       up on the pendant, as MESSAGE does.
+--   d   how the numbers of this CALL are written: 0 to 9 with d decimals as NumToStr(x, d) writes them, 10 as
+--       TPWrite \Num writes them (six significant digits; a whole number when the decimals are within 0.000005 of
+--       one), 11 as TPWrite \Bool (0 FALSE, any other value TRUE). A TP CALL takes no negative constant.
+--   part  a text (a constant, SR[n] or AR[n]: a backquote stands for an apostrophe, which a TP text cannot hold)
+--       or a number (a constant or R[n]).
+--
+-- The last line written stays in the variable lastline (the program's variables, CA_TPWRITE.VA). Anything wrong
+-- (an argument of another kind, an op or d out of range) posts the controller's error and aborts: the TP program
+-- stops on the CALL.
+PROGRAM ca_tpwrite
+%NOLOCKGROUP
+%NOBUSYLAMP
+%COMMENT = 'CrossArm TPWrite'
+%ENVIRONMENT REGOPE
+%ENVIRONMENT STRNG
+%ENVIRONMENT UIF
+VAR
+  pending, lastline : STRING[254]
+  op, d, n, kind, ival, status : INTEGER
+  rval : REAL
+  sval, piece : STRING[254]
+%INCLUDE ca_lib
+
+-- The text a TP text argument stands for: each backquote an apostrophe.
+ROUTINE ca_unquote(s : STRING) : STRING
+VAR
+  i : INTEGER
+  c : STRING[1]
+  out : STRING[254]
+BEGIN
+  out = ''
+  FOR i = 1 TO STR_LEN(s) DO
+    c = SUB_STR(s, i, 1)
+    IF c = '`' THEN
+      out = out + CHR(39)
+    ELSE
+      out = out + c
+    ENDIF
+  ENDFOR
+  RETURN (out)
+END ca_unquote
+
+-- s without its leading blanks.
+ROUTINE ca_trim(s : STRING) : STRING
+VAR
+  i : INTEGER
+BEGIN
+  i = 1
+  WHILE (i < STR_LEN(s)) AND (SUB_STR(s, i, 1) = ' ') DO
+    i = i + 1
+  ENDWHILE
+  RETURN (SUB_STR(s, i, STR_LEN(s) - i + 1))
+END ca_trim
+
+-- v (>= 0) rounded to a whole number, a half to the even one, as RAPID rounds (NumToStr(2.5, 0) is '2').
+ROUTINE ca_round_even(v : REAL) : INTEGER
+VAR
+  t : INTEGER
+  f : REAL
+BEGIN
+  t = TRUNC(v)
+  f = v - t
+  IF f > 0.5 THEN
+    RETURN (t + 1)
+  ENDIF
+  IF f < 0.5 THEN
+    RETURN (t)
+  ENDIF
+  IF (t MOD 2) = 0 THEN
+    RETURN (t)
+  ENDIF
+  RETURN (t + 1)
+END ca_round_even
+
+-- m (whole, >= 0) written with `places` decimals: '0.05' for 5 and 2, '13' for 13 and 0.
+ROUTINE ca_digits(m, places : INTEGER) : STRING
+VAR
+  k : INTEGER
+  s : STRING[40]
+BEGIN
+  CNV_INT_STR(m, 1, 10, s)
+  s = ca_trim(s)
+  IF places = 0 THEN
+    RETURN (s)
+  ENDIF
+  WHILE STR_LEN(s) <= places DO
+    s = '0' + s
+  ENDWHILE
+  k = STR_LEN(s) - places
+  RETURN (SUB_STR(s, 1, k) + '.' + SUB_STR(s, k + 1, places))
+END ca_digits
+
+-- s without the zeros ending its decimals, nor the point left alone: '100.000' -> '100'.
+ROUTINE ca_strip(s : STRING) : STRING
+VAR
+  last : INTEGER
+BEGIN
+  last = STR_LEN(s)
+  WHILE SUB_STR(s, last, 1) = '0' DO
+    last = last - 1
+  ENDWHILE
+  IF SUB_STR(s, last, 1) = '.' THEN
+    last = last - 1
+  ENDIF
+  RETURN (SUB_STR(s, 1, last))
+END ca_strip
+
+-- A number as RAPID's TPWrite \Num writes it (measured on RobotStudio): whole when its decimals are within
+-- 0.000005 of a whole number, else six significant digits without the zeros at the end, with an exponent from
+-- 1E6 up and below 1E-4 ('1.23457E+6', '1.23E-5').
+ROUTINE ca_num_text(r : REAL) : STRING
+VAR
+  a, f, p : REAL
+  e, m : INTEGER
+  s : STRING[40]
+  x : STRING[8]
+BEGIN
+  a = ABS(r)
+  IF a >= 1.0E9 THEN
+    CNV_REAL_STR(r, 1, 0, s)
+    RETURN (ca_trim(s))
+  ENDIF
+  f = a - TRUNC(a)
+  IF (f < 0.000005) OR (f > 0.999995) THEN
+    CNV_INT_STR(ROUND(r), 1, 10, s)
+    RETURN (ca_trim(s))
+  ENDIF
+  e = 0
+  p = 1
+  WHILE a >= p * 10 DO
+    e = e + 1
+    p = p * 10
+  ENDWHILE
+  WHILE a < p DO
+    e = e - 1
+    p = p / 10
+  ENDWHILE
+  m = ca_round_even(a / p * 100000)
+  IF m >= 1000000 THEN
+    m = m DIV 10
+    e = e + 1
+  ENDIF
+  IF (e < -4) OR (e >= 6) THEN
+    s = ca_strip(ca_digits(m, 5))
+    CNV_INT_STR(e, 1, 10, x)
+    x = ca_trim(x)
+    IF e >= 0 THEN
+      x = '+' + x
+    ENDIF
+    s = s + 'E' + x
+  ELSE
+    s = ca_strip(ca_digits(m, 5 - e))
+  ENDIF
+  IF r < 0 THEN
+    s = '-' + s
+  ENDIF
+  RETURN (s)
+END ca_num_text
+
+-- A number with `places` decimals, as RAPID's NumToStr(r, places) writes it ('0.50', '-3.00', '12').
+ROUTINE ca_fixed_text(r : REAL; places : INTEGER) : STRING
+VAR
+  scale, v : REAL
+  i, m : INTEGER
+  s : STRING[40]
+BEGIN
+  scale = 1
+  FOR i = 1 TO places DO
+    scale = scale * 10
+  ENDFOR
+  v = ABS(r) * scale
+  IF v >= 2.0E9 THEN
+    CNV_REAL_STR(r, 1, places, s)
+    RETURN (ca_trim(s))
+  ENDIF
+  m = ca_round_even(v)
+  s = ca_digits(m, places)
+  IF r < 0 THEN
+    s = '-' + s
+  ENDIF
+  RETURN (s)
+END ca_fixed_text
+
+-- A number of this CALL as its d writes it.
+ROUTINE ca_number(r : REAL) : STRING
+BEGIN
+  IF d = 11 THEN
+    IF r = 0 THEN
+      RETURN ('FALSE')
+    ENDIF
+    RETURN ('TRUE')
+  ENDIF
+  IF d = 10 THEN
+    RETURN (ca_num_text(r))
+  ENDIF
+  RETURN (ca_fixed_text(r, d))
+END ca_number
+
+BEGIN
+  op = ca_reg_arg(1)
+  d = ca_reg_arg(2)
+  IF (op < 1) OR (op > 4) OR (d < 0) OR (d > 11) THEN
+    ca_stop(17035)  -- ROUT-035: value is out of range
+  ENDIF
+  IF (op = 1) OR (op = 2) OR UNINIT(pending) THEN
+    pending = ''
+  ENDIF
+  n = 3
+  GET_TPE_PRM(n, kind, ival, rval, sval, status)
+  WHILE status = 0 DO
+    SELECT kind OF
+      CASE (1):
+        rval = ival
+        piece = ca_number(rval)
+      CASE (2): piece = ca_number(rval)
+      CASE (3): piece = ca_unquote(sval)
+      ELSE: ca_stop(17043)  -- ROUT-043: TPE parameter wrong data type
+    ENDSELECT
+    IF STR_LEN(pending) + STR_LEN(piece) > 254 THEN
+      piece = SUB_STR(piece, 1, 254 - STR_LEN(pending))
+    ENDIF
+    pending = pending + piece
+    n = n + 1
+    GET_TPE_PRM(n, kind, ival, rval, sval, status)
+  ENDWHILE
+  IF (op = 1) OR (op = 4) THEN
+    WRITE TPDISPLAY(pending, CR)
+    lastline = pending
+    pending = ''
+    FORCE_SPMENU(TP_PANEL, SPI_TPUSER, 1)
+  ENDIF
+END ca_tpwrite

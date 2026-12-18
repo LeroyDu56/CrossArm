@@ -191,7 +191,7 @@ def test_a_run_of_rows_with_the_same_warning_keeps_its_first_row_and_folds_the_o
 WARNED = """MODULE W
   VAR num nCount:=0;
   PROC Show()
-    nCount:=1;
+    nCount:=nCount+1;
     TPWrite "a" \\Num:=nCount;
     TPWrite "b" \\Num:=nCount;
     TPWrite "c" \\Num:=nCount;

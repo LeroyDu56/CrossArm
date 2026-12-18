@@ -23,6 +23,11 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
 - The system named in crossarm_log.txt, crossarm_error.txt and the diagnostic (Windows and its release) is read
   from Windows directly, the same words as before: Python's platform module asked a WMI service for it, in a
   thread left running when the answer is slow (a loaded computer), alongside the conversion.
+- TPWrite showing a value: a value known at conversion time is written into the MESSAGE as RAPID writes it (not
+  one read from a point, frame or tool, which commissioning touches up). With `--karel`, a value known at run time
+  (\Num, \Dnum, \Bool, \Pos, NumToStr, ValToStr, a text register) is shown on the USER screen by the new KAREL
+  program CA_TPWRITE, numbers as RAPID writes them; it also writes fixed texts longer than MESSAGE takes (the USER
+  screen shows 40 characters of a line). Without `--karel` the value is still left out, with a warning that says so.
 
 ## 1.14.0 — 2026-10-14
 

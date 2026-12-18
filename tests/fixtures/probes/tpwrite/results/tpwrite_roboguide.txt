@@ -1,0 +1,63 @@
+version V10.10-1
+ca_tpwrite_load loaded
+TWSET_load loaded
+TWNUM_load loaded
+TWFIXED_load loaded
+TWROUND_load loaded
+TWFLAG_load loaded
+TWOVER_load loaded
+TWTEXT_load loaded
+TWPOS_load loaded
+TWSPLIT_load loaded
+TWKNOWN_load loaded
+CA_TEXT_load loaded
+num0_run done
+num0 Gap 3.14159
+num1_run done
+num1 Gap 0.333333
+num2_run done
+num2 Gap 123457
+num3_run done
+num3 Gap 1.23457E+6
+num4_run done
+num4 Gap 1.23E-5
+num5_run done
+num5 Gap -2.5
+num6_run done
+num6 Gap 100
+num7_run done
+num7 Gap 0
+num8_run done
+num8 Gap 2.5
+fixed0_run done
+fixed0 Gap 2.50 mm
+fixed1_run done
+fixed1 Gap 0.12 mm
+fixed2_run done
+fixed2 Gap -0.50 mm
+fixed3_run done
+fixed3 Gap 1.00 mm
+fixed4_run done
+fixed4 Gap 13.00 mm
+round0_run done
+round0 Round 2
+round1_run done
+round1 Round -2
+round2_run done
+round2 Round 4
+round3_run done
+round3 Round 0
+flag1_run done
+flag1 Ok: TRUE
+flag0_run done
+flag0 Ok: FALSE
+over0_run done
+over0 Over: FALSE
+over1_run done
+over1 Over: TRUE
+text_run done
+text Cell B-2 & co #13
+pos_run done
+pos At [1817.3,905.17,-879.11]
+split_run done
+split P13.0 G0.333 0.333333 it's

@@ -18,7 +18,8 @@ RAPID's values within 0.001 mm; points closer than 10 mm, an origin other than 1
 argument (ROUT-043) abort on the CALL. tools/make_stopmove_probe.py: CA_STOPMOVE stops the robot on its line and lets
 it go on to the same point, in the moving program and from TRAPs (crossarm.convert.stop_move).
 tools/make_exitcycle_probe.py: CA_EXITCYCLE runs the program holding the robot again from its first line, from a
-TRAP and in line, the line after the CALL never running.
+TRAP and in line, the line after the CALL never running. tools/make_tpwrite_probe.py: CA_TPWRITE writes the lines
+RAPID's TPWrite writes (numbers as RobotStudio writes them) on the USER screen (crossarm.convert.tp_write).
 
 Adding a program: write ca_<name>.kl here (%INCLUDE ca_lib after its VAR section, arguments read with
 ca_reg_arg), add it to PROGRAMS, measure it with a probe, then have the converter write its CALL.
@@ -65,6 +66,12 @@ PROGRAMS = {
                                  " aborted, its motion cancelled, and run again from its first line (ABORT_TASK /"
                                  " RUN_TASK, from a task of its own); the line after the CALL never runs",
                                  "1 (the caller; the task it starts has none)"),
+    "CA_TPWRITE": KarelProgram("CA_TPWRITE", "ca_tpwrite.kl", "RAPID's TPWrite of a text with a value: the line"
+                               " written on the USER screen (WRITE TPDISPLAY), the screen brought up as MESSAGE does;"
+                               " numbers as TPWrite \\Num or NumToStr writes them, bools TRUE / FALSE",
+                               "op: 1 a whole line, 2 its first part, 3 a part after it, 4 its last part; format: 0"
+                               " to 9 decimals, 10 as \\Num, 11 as \\Bool; then texts (constants, SR[n], AR[n]) and"
+                               " numbers (constants, R[n])"),
 }  # fmt: skip
 _CALL = re.compile(r"^CALL (CA_[A-Z0-9_]+)\(")
 

@@ -68,6 +68,9 @@ probe, everything else in local/logs/probe_all.log):
     exitcycle    --karel: ExitCycle by CA_EXITCYCLE, from a TRAP that stopped the robot (input switched)
                  and in line after a zone move: the program aborted and run again from its first line, three
                  cycles, the counts as RAPID's (data kept, the line after ExitCycle never run)
+    tpwrite      --karel: TPWrite of a value known at run time by CA_TPWRITE: 25 lines on the USER screen as RAPID
+                 writes them (\\Num, NumToStr with a half to the even digit, \\Bool, \\Pos, a text register, a line
+                 in three CALLs), RAPID's texts measured on RobotStudio (stored, `make_tpwrite_probe.py rapid`)
     waitrob      WaitRob \\InPos / \\ZeroSpeed after a move through a zone, in the program and after a call (a zero
                  incremental FINE move): the position read on the next line is the point, 9 mm before it without
     framefield   a tool's tframe.trans and a work object's uframe.trans / .rot set from points read on the robot
@@ -183,6 +186,7 @@ import make_sysvar_probe
 import make_taught_probe
 import make_time_flag_probe
 import make_tool_arg_probe
+import make_tpwrite_probe
 import make_wait_probe
 import make_waitrob_probe
 import roboguide
@@ -543,6 +547,14 @@ def probe_branchframe() -> str:
     return f"FAIL {problem}" if problem else make_branch_frame_probe.summary(make_branch_frame_probe.stored())
 
 
+def probe_tpwrite() -> str:
+    try:
+        problem = make_tpwrite_probe.run()  # stores the result, as the probe's own run does
+    except RuntimeError as exc:
+        return f"FAIL {exc}"
+    return f"FAIL {problem}" if problem else make_tpwrite_probe.summary(make_tpwrite_probe.stored())
+
+
 def probe_exitcycle() -> str:
     try:
         problem = make_exitcycle_probe.run()  # stores the result, as the probe's own run does
@@ -730,7 +742,7 @@ GROUPS: dict[str, dict[str, float]] = {
              "forbound": 50},
     "timing": {"movedo": 72, "timeflag": 12, "speedargs": 132, "search": 250, "io": 20},
     "calls": {"external": 39, "taught": 74, "maketp": 43, "funcresult": 65, "funcbody": 60, "raise": 72,
-              "sysvars": 60, "optargs": 45, "functext": 50},
+              "sysvars": 60, "optargs": 45, "functext": 50, "tpwrite": 60},
     "library": {"karel": 140, "karelpose": 136, "karelfile": 120, "stopmove": 87, "exitcycle": 55},
     "frames": {"framefield": 100, "funcinline": 100, "rtcp": 150, "branchframe": 90, "toolarg": 40},
     "robotstudio": {"abb": 230},  # 76 s, then 228 s the same day (SpeedArgProbe alone: 100 s)
@@ -764,7 +776,7 @@ def main() -> int:
               "karelfile": probe_karelfile, "stopmove": probe_stopmove, "framefield": probe_framefield,
               "funcinline": probe_funcinline, "funcresult": probe_funcresult, "funcbody": probe_funcbody, "functext": probe_functext, "raise": probe_raise,
               "sysvars": probe_sysvars, "condgate": probe_condgate, "forbound": probe_forbound,
-              "optargs": probe_optargs, "rtcp": probe_rtcp, "waitrob": probe_waitrob, "exitcycle": probe_exitcycle, "branchframe": probe_branchframe,
+              "optargs": probe_optargs, "rtcp": probe_rtcp, "waitrob": probe_waitrob, "exitcycle": probe_exitcycle, "tpwrite": probe_tpwrite, "branchframe": probe_branchframe,
               "toolarg": probe_toolarg, "abb": probe_abb}  # fmt: skip
     # --summary: one short line per probe; what the probes print and the full verdicts go to local/logs/probe_all.log
     grouped = [probe for group in GROUPS.values() for probe in group]

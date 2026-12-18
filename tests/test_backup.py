@@ -415,12 +415,18 @@ def test_the_mapping_1_2_wrote_given_back_gives_the_same_numbers(tmp_path, fixtu
 
 
 def test_the_mapping_1_2_wrote_given_back_with_karel_gives_the_same_numbers(tmp_path, fixtures_dir, evaluation):
-    """--karel adds numbers (poses kept in position registers), never moves those of an earlier mapping file."""
+    """--karel adds numbers (poses kept in position registers), never moves those of an earlier mapping file. Its
+    programs are 1.2's but for the TPWrite of a value, which CA_TPWRITE shows (crossarm.convert.tp_write)."""
     project = loose_project(tmp_path / "project", fixtures_dir)
     config = ConversionConfig.from_mapping_file(LOOSE_1_2 / "crossarm_mapping.json", timestamp=datetime(2026, 1, 1),
                                                 karel=True)  # fmt: skip
     result = run([project], config=config, log=lambda _: None)
-    assert programs(result.folder) == programs(LOOSE_1_2)
+    written, before = programs(result.folder), programs(LOOSE_1_2)
+    assert set(written) == set(before)
+    changed = [(old, new) for name in before for old, new in zip(before[name].decode().splitlines(),
+                                                                written[name].decode().splitlines(), strict=True)
+               if old != new]  # fmt: skip
+    assert changed == [("  28:  MESSAGE[Placed in slot] ;", "  28:  CALL CA_TPWRITE(1,10,'Placed in slot ',R[8]) ;")]
     assert numbers(result.folder) == numbers(LOOSE_1_2)
 
 
