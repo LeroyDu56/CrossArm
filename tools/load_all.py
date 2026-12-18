@@ -11,11 +11,14 @@ every CALL is checked against the programs the robot then has, and every program
 the end (also when a load fails, and also one of the same name the robot had before).
 
     CROSSARM_RG_WEB=80 python tools/load_all.py crossarm_<name> [more output folders] [--batch N] [--keep]
+                                                [--no-preflight] [--bg TAG]
 
 A CALL to a program the integrator provides (`external_routines` of crossarm_mapping.json, with a "program")
 is listed apart: it is expected missing. `--batch N` loads N programs at a time and removes them before the next
 batch (for a cell short of memory or of program slots; the CALL check then counts every program loaded in any
 batch). `--keep` leaves the programs on the robot. Exit code 0 when everything loaded and every CALL resolves.
+The cell is checked first and put back at the end (tools/cells.py preflight / restore: the robot, its options, no
+program but its own; --no-preflight: not). --bg TAG: in the background (tools/bg.py: python tools/bg.py wait TAG).
 The same channels on a real robot would change its programs: use it on a simulator only.
 """
 
@@ -29,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bg
 import roboguide
 
 _CALL = re.compile(r"^\s*\d+:\s*(?![!/])[^!\n]*?\b(?:CALL|RUN) ([A-Z][A-Z0-9_]*)", re.MULTILINE)  # not in a remark
@@ -194,11 +198,19 @@ def remove(names: list[str]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    if bg.detach(argv, __file__):
+        return 0
     keep = "--keep" in argv
     batch = int(argv[argv.index("--batch") + 1]) if "--batch" in argv else 0
     folders = [Path(a) for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] != "--batch")]
     if not folders or not all(f.is_dir() for f in folders):
         print(__doc__)
+        return 2
+    import cells
+
+    check = None if "--no-preflight" in argv else cells.preflight(rg=True, rs=False, registers=False)
+    if check and not check.ok("roboguide"):
+        print("\n".join(check.lines()))
         return 2
     try:
         robot = roboguide.model()
@@ -222,6 +234,7 @@ def main(argv: list[str]) -> int:
     try:
         for first in range(0, len(files), size):
             part = files[first : first + size]
+            bg.step(f"load {first + 1}-{first + len(part)} of {len(files)}")
             done = []
             for path in part:
                 reason = log.load(path)
@@ -230,6 +243,7 @@ def main(argv: list[str]) -> int:
                     print(f"  REFUSED {path.name}: {reason}")
                 else:
                     done.append(path.stem.upper())
+            bg.step(f"read back {first + 1}-{first + len(part)} of {len(files)}")
             for path in part:  # read back: the robot holds what the file says
                 why = stored_differs(path) if path.suffix == ".LS" and path.stem.upper() in done else ""
                 if why:
@@ -241,7 +255,11 @@ def main(argv: list[str]) -> int:
                     print(f"  not deleted: {name}")
         on_robot = robot_programs() | loaded
     finally:
+        bg.step("remove")
         left = [] if keep else remove(sorted({p.stem.upper() for p in files}))
+        if check and not keep:
+            for line in cells.restore(check.photo):
+                print(f"  {line}")
     missing, expected = unresolved(todo.programs, on_robot, todo.provided)
     for name, callers in sorted(missing.items()):
         print(f"  CALL {name}: no such program (called by {', '.join(callers[:6])}"

@@ -6,6 +6,7 @@
     python tools/check.py           pytest -q, ruff check, corpus_snapshot check (local test corpus)
     python tools/check.py --real    the same, plus the snapshot of local/real_world when it is there
     python tools/check.py --fast    pytest and ruff only
+    python tools/check.py --real --bg check    in the background (python tools/bg.py wait check: ~3 min)
 
 The three run side by side. Each one's full output goes to local/logs/<name>.log (overwritten every
 run): read it there when a line says FAIL, rather than running the command again.
@@ -20,6 +21,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import bg
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "local" / "logs"
@@ -86,6 +91,8 @@ def _summary(name: str, code: int, text: str) -> tuple[str, list[str]]:
 
 
 def main(args: list[str]) -> int:
+    if bg.detach(args, __file__):
+        return 0
     LOGS.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     start = time.monotonic()
@@ -93,6 +100,7 @@ def main(args: list[str]) -> int:
     for name, command in _steps(args).items():
         log = (LOGS / f"{name}.log").open("w", encoding="utf-8")
         running[name] = (subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env), log)
+    bg.step(f"running {', '.join(running)}")
     failed, details = 0, []
     for name, (process, log) in running.items():
         code = process.wait()
@@ -101,7 +109,8 @@ def main(args: list[str]) -> int:
         verdict, detail = _summary(name, code, text)
         bad = code != 0 and not verdict.startswith("skipped")
         failed += bad
-        print(f"{name:9s} {'FAIL' if bad else 'ok  '}  {verdict[:100]}")
+        print(f"{name:9s} {'FAIL' if bad else 'ok  '}  {verdict[:100]}", flush=True)
+        bg.step(f"{name} {'FAIL' if bad else 'ok'} {verdict[:80]}")
         details += [f"  {name}: {line[:110]}" for line in detail] if bad else []
     for line in details[:MAX_DETAIL]:
         print(line)

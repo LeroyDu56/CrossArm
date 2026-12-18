@@ -115,6 +115,12 @@ GROUPS and of the timing probes are taken at 100 %; a program's OVERRIDE=n% stay
 
 Usage:  python tools/probe_all.py [--summary] [probe | group ...]      (default: all of them, ~35 min)
         python tools/probe_all.py --groups                             (the groups, the time each takes)
+        python tools/probe_all.py --summary data --bg data             (in the background: python tools/bg.py wait data)
+
+The simulators are checked first (tools/cells.py preflight: the FANUC cell is the R-1000iA/80F with its options, no
+program but its own, COM answering; RobotStudio's bridge and CrossArmServer for abb): a FANUC cell not ready stops
+here with what to do, RobotStudio not ready skips abb. At the end everything is put back as the photo taken then
+(programs deleted, registers, frames, outputs and flags as they were, override 100 %). --no-preflight: neither.
 
 A group runs in less than 10 minutes (GROUPS, times measured on ROBOGUIDE V10.10): motion, data, timing, calls,
 library (--karel), frames, robotstudio.
@@ -131,6 +137,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tools"))
 
+import bg
+import cells
 import make_arg_probe
 import make_array_probe
 import make_array_write_probe
@@ -302,21 +310,30 @@ def probe_pin() -> str:
 
 
 def probe_abb() -> str:
+    """Every ABB module, one after the other: a module that fails is said, the next one runs (with the bridge, a
+    module that stops the server is followed by the server started again)."""
     try:
         folder = robotstudio.home()
     except RuntimeError as exc:
         return f"skipped: {exc}"
-    for module, routine, output, stored in ABB_PROBES:
+    failed = []
+    for number, (module, routine, output, stored) in enumerate(ABB_PROBES, 1):
+        bg.step(f"abb {module.stem} ({number}/{len(ABB_PROBES)})")
         (folder / output).unlink(missing_ok=True)  # what the check reads must be this run's
         status = robotstudio.run(module, routine, 120, folder)
+        print(f"  RobotStudio {module.name}: {status}")
         if status.startswith("server not running"):
             return f"skipped: {status}"
         if status != "done":
-            return f"FAIL {module.name}: {status}"
+            failed.append(f"{module.name}: {status}")
+            continue
         written = (folder / output).read_text(encoding="utf-8", errors="replace").split()
         if written != stored.read_text(encoding="utf-8", errors="replace").split():
-            return f"FAIL {output} is not {stored.name}"
-    return f"{len(ABB_PROBES)} modules write what RobotStudio measured, number for number"
+            failed.append(f"{output} is not {stored.name}")
+    if failed:
+        return f"FAIL {len(failed)} of {len(ABB_PROBES)} modules: " + "; ".join(failed)
+    via = "the bridge watching the server" if robotstudio.bridge_up() else "the server"
+    return f"{len(ABB_PROBES)} modules write what RobotStudio measured, number for number ({via})"
 
 
 def probe_maketp() -> str:
@@ -716,7 +733,7 @@ GROUPS: dict[str, dict[str, float]] = {
               "sysvars": 60, "optargs": 45, "functext": 50},
     "library": {"karel": 140, "karelpose": 136, "karelfile": 120, "stopmove": 87, "exitcycle": 55},
     "frames": {"framefield": 100, "funcinline": 100, "rtcp": 150, "branchframe": 90, "toolarg": 40},
-    "robotstudio": {"abb": 74},
+    "robotstudio": {"abb": 230},  # 76 s, then 228 s the same day (SpeedArgProbe alone: 100 s)
 }  # fmt: skip
 GROUP_LIMIT_S = 600
 
@@ -756,15 +773,26 @@ def main() -> int:
         for group, times in GROUPS.items():
             print(f"{group:12s} {sum(times.values()) / 60:4.1f} min  {' '.join(times)}")
         return 0
+    if bg.detach(sys.argv[1:], __file__):
+        return 0
     summary = "--summary" in sys.argv
-    chosen = expand([name for name in sys.argv[1:] if name != "--summary"], list(probes))
+    chosen = expand([name for name in sys.argv[1:] if not name.startswith("--")], list(probes))
+    check = None
+    if "--no-preflight" not in sys.argv:
+        bg.step("preflight")
+        check = cells.preflight(rg=any(n != "abb" for n in chosen), rs="abb" in chosen, registers=True)
+        for line in check.lines():
+            print(line, flush=True)
+        if not check.ok("roboguide"):
+            return 2
     failed = 0
     log = None
     if summary:
         (ROOT / "local" / "logs").mkdir(parents=True, exist_ok=True)
         log = (ROOT / "local" / "logs" / "probe_all.log").open("w", encoding="utf-8")
     try:
-        for name in chosen:
+        for number, name in enumerate(chosen, 1):
+            bg.step(f"{name} ({number}/{len(chosen)})")
             start = time.monotonic()
             with contextlib.redirect_stdout(log) if log else contextlib.nullcontext():
                 verdict = probes[name]()
@@ -783,6 +811,10 @@ def main() -> int:
                 pass
         if log:
             log.close()
+        if check:
+            bg.step("restore")
+            for line in cells.restore(check.photo):
+                print(f"restore {line}", flush=True)
     print("all probes pass" if not failed else f"{failed} probe(s) FAILED")
     return 1 if failed else 0
 

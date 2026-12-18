@@ -18,12 +18,15 @@ as the cell's sensors would, and said; a PAUSE written in a program is continued
 
     CROSSARM_RG_WEB=80 python tools/run_all.py crossarm_<name> [--main MAIN,X(1)] [--set R2=10 F1=ON DI8=ON]...
                                                [--override 30] [--timeout 300] [--stall 15] [--no-setup]
+                                               [--no-preflight] [--bg TAG]
 
 --set gives what the other tasks or the cell would have set before the cycle (registers, flags, inputs); several
 --set runs the cycle once per scenario (`--set R2=10 --set R2=20`). Everything the runs change is put back at the
 end: numeric, string and position registers, tool and user frames, flags and outputs the programs write, inputs
 simulated; every program loaded is deleted. Exit code 0 when every run ends ('done' or 'cycling'), 1 otherwise,
-2 when the robot does not answer. A simulator only: the same channels on a real robot would move it.
+2 when the robot does not answer or the cell is not ready (tools/cells.py preflight, which also deletes at the end
+what is not the cell's: --no-preflight, not). --bg TAG: in the background (python tools/bg.py wait TAG).
+A simulator only: the same channels on a real robot would move it.
 """
 
 import base64
@@ -37,6 +40,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bg
+import cells
 import load_all
 import roboguide
 
@@ -111,6 +116,16 @@ def override_reset(percent: int = 100) -> str:
     override for good (measured: the probes run 2.7 times slower after a run at 30 %), and it cannot be read
     beforehand (VARS-034 on $MCR.$GENOVERRIDE), so it is set back to 100 %, the override the probes are timed at."""
     return _ls(OVERRIDE_RESET, [f"OVERRIDE={percent}%"], "", group="*")
+
+
+def set_override_back() -> bool:
+    """Load CA_OVR, run it, delete it: whether the override is back to 100 %."""
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / f"{OVERRIDE_RESET}.LS"
+        path.write_text(override_reset(), "ascii")
+        ran = not load_all._Log().load(path) and roboguide.run(OVERRIDE_RESET, 30) == "done"
+    load_all.remove([OVERRIDE_RESET])
+    return ran
 
 
 def _ls(name: str, body: list[str], pos: str, group: str = "1") -> str:
@@ -399,6 +414,8 @@ def main(argv: list[str]) -> int:
     def option(name: str, default: str) -> str:
         return argv[argv.index(name) + 1] if name in argv else default
 
+    if bg.detach(argv, __file__):
+        return 0
     takes = {"--main", "--set", "--override", "--timeout", "--stall"}
     folders = [Path(a) for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in takes)]
     if not folders or not all(f.is_dir() for f in folders):
@@ -423,10 +440,15 @@ def main(argv: list[str]) -> int:
     io = written_io(programs)
     io["DO"] |= {n for items in scenarios for kind, n, _ in items if kind == "DO"}
     io["F"] |= {n for items in scenarios for kind, n, _ in items if kind == "F"}
+    check = None if "--no-preflight" in argv else cells.preflight(rg=True, rs=False, registers=False)
+    if check and not check.ok("roboguide"):
+        print("\n".join(check.lines()))
+        return 2
     try:
         robot = roboguide.model()
         before = load_all.robot_programs()
         files_before = ud1_files()
+        bg.step("photo of the registers")
         saved = snapshot(io)
     except OSError as exc:
         print(f"robot not answering at {roboguide.WEB} / FTP {roboguide.HOST}:{roboguide.FTP_PORT}: {exc}")
@@ -439,6 +461,7 @@ def main(argv: list[str]) -> int:
     results = []
     try:
         log = load_all._Log()
+        bg.step(f"load {len(todo.files)} files")
         refused = [(p.name, why) for p in todo.files if (why := log.load(p))]
         for name, why in refused:
             print(f"  REFUSED {name}: {why}")
@@ -450,6 +473,7 @@ def main(argv: list[str]) -> int:
             if why:
                 print(f"  REFUSED {WRAPPER}: {why}")
                 break
+            bg.step(f"run {main} {' '.join(f'{k}{n}={v}' for k, n, v in items)} ({len(results) + 1}/{len(runs)})")
             outcome = run(programs, initial + items, timeout, stall, end)
             roboguide.release(WRAPPER)
             if outcome.state == "stopped" and outcome.where == f"{WRAPPER}|4" and not outcome.last:
@@ -465,16 +489,16 @@ def main(argv: list[str]) -> int:
             print(f"  [{main}{' ' + label if label else ''}] {describe(outcome, by_name)}")
     finally:
         roboguide.release(WRAPPER)
-        scratch.write_text(override_reset(), "ascii")
-        reset = scratch.with_name(f"{OVERRIDE_RESET}.LS")
-        scratch.replace(reset)
-        override_back = not load_all._Log().load(reset) and roboguide.run(OVERRIDE_RESET, 30) == "done"
-        reset.unlink(missing_ok=True)
+        bg.step("restore")
+        override_back = set_override_back()
         restored = _powershell(restore_script(saved, simulated), timeout=300)[-1]
         left = load_all.remove(names)
         scratch.unlink(missing_ok=True)
         written = ud1_files() - files_before
         remove_ud1(written)  # what the runs wrote (CA_FILE): the cell keeps nothing of them
+    if check:
+        for line in cells.restore(check.photo):
+            print(f"  {line}")
     after = load_all.robot_programs()
     for name in left:
         print(f"  not deleted: {name}")
