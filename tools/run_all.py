@@ -617,8 +617,8 @@ def run(programs: list[Program], items: list[tuple[str, int, str]], timeout: flo
         stamp = re.search(r"(\d\d-[A-Z]{3}-\d\d \d\d:\d\d:\d\d)", line)
         if stamp and roboguide._logged_at(stamp[1]) < started - 2:
             continue
-        text = " ".join(line.split('"')[1:3]).strip()
-        if text and "R E S E T" not in text and not text.startswith(("SYST-", "TPIF-", "PROG-")) or "Run request" in text:
+        text = " ".join(line.split('"')[1:3]).strip()  # PWD -: the journal of programs loaded and deleted (CA_RUN, CA_FRM)
+        if text and "R E S E T" not in text and not text.startswith(("SYST-", "TPIF-", "PROG-", "PWD -")) or "Run request" in text:
             outcome.errors.append(text)
     return outcome
 
