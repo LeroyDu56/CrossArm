@@ -26,9 +26,10 @@ touched up on the robot at commissioning anyway.
 |---|---|
 | RAPID instructions converted, public open-source programs ([what that means](#public-programs)) | about 65 % |
 | RAPID instructions converted, our test corpus, written for testing | 87 % to 93 % |
-| Programs of the three RobotWare backups, loaded on a FANUC controller | 130 of 130 |
+| Programs of the test corpus (three RobotWare backups and the calibration modules), loaded on a FANUC controller and read back, with and without `--karel` | 228 of 228, and 247 of 247 with the KAREL programs: none refused, none changed, every `CALL` finding its program |
+| The same programs run on a FANUC controller the way a cell starts them | every stop left is the cell's (I/O it lacks, points out of this robot's reach), none the programs' |
 | Forms of instruction CrossArm writes, read back from the controller | 234, stored as written |
-| Controller probes, all run again for 1.10.0, the new ones for 1.12.0, 1.13.0 and 1.14.0 | 50 of 50 give what was measured |
+| Controller probes, all run again for 1.15.0 | 51 of 51 give what was measured |
 | Flange pose, RobotStudio against ROBOGUIDE | within 0.004 mm and 0.001° |
 | Path through corners, approaches, retracts, reversals, zigzags | within 4 mm of the ABB's |
 
@@ -46,9 +47,10 @@ it give, for each, how it was measured and the tool that measures it again.
 |---|---|
 | RAPID instructions converted, public open-source programs (indicative, [why not all](#public-programs)), without `--karel` and without provided routines | about 65 %, from about 15 % to all of it per project |
 | RAPID instructions converted, our test corpus, written for testing, without `--karel` and without provided routines | 87 % to 93 % |
-| Every program converted from the three RobotWare backups of the test corpus, loaded on a FANUC controller | 130 of 130 |
+| Every program converted from the test corpus (three RobotWare backups, calibration modules), loaded on a FANUC controller (R-1000iA/80F, V10.10), read back and its `CALL`s checked, without and with `--karel` ([how](#10-every-program-of-the-test-corpus-loaded)) | 228 of 228; 247 of 247 with the KAREL programs: none refused, none changed by the controller, no `CALL` without its program |
+| The same programs run on the controller the way a cell starts them (reduced speed, `SETUP_FRAMES`, the main program and the cycles it calls) | the stops left are the cell's: group I/O it lacks, points of larger robots out of its reach, inputs another task sets |
 | Every form of instruction CrossArm writes, read back from the controller | stored as written (234 forms) |
-| The controller probes on ROBOGUIDE (R-1000iA/80F, V10.10) and RobotStudio (IRB 6700, RobotWare 8.1), all run again for 1.10.0, the new ones for 1.12.0, 1.13.0 and 1.14.0 ([which](#11-stored-as-written-and-every-probe-run-again-unattended)) | 50 of 50 give what was measured |
+| The controller probes on ROBOGUIDE (R-1000iA/80F, V10.10) and RobotStudio (IRB 6700, RobotWare 8.1), all run again for 1.15.0 ([which](#11-stored-as-written-and-every-probe-run-again-unattended)) | 51 of 51 give what was measured |
 | Flange pose, RobotStudio against ROBOGUIDE running the converted program | within 0.004 mm and 0.001° |
 | Arm configuration (`confdata` → `CONFIG`) | the controller's own, on three FANUC robots (two edge cases, listed) |
 | Joint moves, converted, against the ABB | −16 % to +19 % in time |
@@ -95,6 +97,7 @@ it give, for each, how it was measured and the tool that measures it again.
 | With `--karel`: a work object's frame computed from a pose chosen in the branches of an `IF`, run on ROBOGUIDE | the flange where RAPID puts it, within 0.001 mm |
 | A routine given a tool by reference that sets its tframe, a bool by reference, an optional point, run on ROBOGUIDE | the flange where RAPID puts it, 0.000 mm; the values RAPID works out |
 | FUNCs giving a text, as TP programs writing a string register, run on ROBOGUIDE | the texts RAPID works out |
+| `TPWrite` of a value known at conversion time written into the `MESSAGE`; with `--karel`, of a value known at run time by CrossArm's KAREL program, run on ROBOGUIDE | the lines RAPID writes, number for number |
 
 ## Sections
 
@@ -153,6 +156,7 @@ it give, for each, how it was measured and the tool that measures it again.
 53. [A frame from a pose chosen in the branches of an IF, run](#53-a-frame-from-a-pose-chosen-in-the-branches-of-an-if-run)
 54. [A tool passed by reference, run](#54-a-tool-passed-by-reference-run)
 55. [FUNCs giving a text, as TP programs, run](#55-funcs-giving-a-text-as-tp-programs-run)
+56. [TPWrite showing a value, run](#56-tpwrite-showing-a-value-run)
 
 ## 1. The test corpus
 
@@ -166,12 +170,13 @@ part by part, copied, built by FUNCs), since 1.12 one testing the operating mode
 1.13 modules of loops with computed bounds, module loads, optional arguments, tools built from records and a
 stationary tool with held parts, and since 1.14 modules of motion paused on inputs, cycles ended from TRAPs,
 gauges calibrating the tool they are given, world zones, module loads, FUNCs giving texts and tasks working
-together. Without `--karel` and without provided routines, CrossArm converts
+together, and since 1.15 one of operator messages showing values. Without `--karel` and without provided routines, CrossArm converts
 87 %, 93 % and 91 % of the instructions of the three RobotWare backups, and 88 % of the calibration modules
 as they stood until 1.13. The edge-case modules added in 1.14 (world zones, motion paused on inputs, cycles ended
 from TRAPs, tasks working together: forms TP has none for without `--karel`, or at all, and safety that CrossArm
-never counts as converted) are counted apart: 59 % on their own. Together, 78 %: the figure went down because the
-test got harder, not because less is converted (the modules of 1.13 still give 88 %). It is checked on the controllers
+never counts as converted) and the one of 1.15 are counted apart: 63 % on their own (59 % for those of 1.14).
+Together, 78 %: the figure went down in 1.14 because the test got harder, not because less is converted (the
+modules of 1.13 still give 88 %). It is checked on the controllers
 themselves: RobotStudio loads every RAPID task, every reference resolved (the World Zones
 instructions aside, an option the virtual controller lacks); the three FANUC backups are what three
 ROBOGUIDE controllers (R-2000iC/190S, ARC Mate 120iD, R-1000iA/80F) hold once their programs are
@@ -343,6 +348,46 @@ frames past the limit are loaded from position registers before use;
 [tools/make_bank_probe.py](../tools/make_bank_probe.py) runs the pose probe's moves that way on a
 controller of 2 tool frames and 1 user frame, and the flanges land within 0.004 mm of RobotStudio's.
 
+**Loaded in full and read back (1.15).** [tools/load_all.py](../tools/load_all.py) loads a whole conversion the
+way the report says to (the KAREL programs, then `SETUP_FRAMES`, then the `.LS` of every task), notes each refusal
+(the controller's answer and its error log), reads every program back from the controller and compares it with
+its file, checks that every `CALL` finds its program, then deletes what it loaded. On ROBOGUIDE (R-1000iA/80F,
+V10.10, with the KAREL option), on 2026-12-18:
+
+| Test-corpus backup | Without `--karel` | With `--karel` (TP + KAREL programs) |
+|---|---|---|
+| assembly cell, three tasks | 34 of 34 | 35 of 35 (34 + 1) |
+| calibration modules | 98 of 98 | 113 of 113 (108 + 5) |
+| palletizing cell, two tasks | 56 of 56 | 57 of 57 (56 + 1) |
+| deburring cell, two tasks | 40 of 40 | 42 of 42 (40 + 2) |
+| in all | 228 loaded, none refused, none changed by the controller, no `CALL` without its program | 247, the same |
+
+Read back, the controller keeps every program as written, with two differences that are its own way of listing
+them: a constant shown with six significant digits (it runs with the value written), and an empty text argument
+`''` listed `'...'` (the program receives an empty text). The first loads of 1.15 found one difference, now fixed: a
+remark longer than 32 characters was cut by the controller (CrossArm now writes none longer).
+
+**Run the way a cell starts them (1.15).** [tools/run_all.py](../tools/run_all.py) then runs a conversion: a 30 %
+speed override, a joint move home, `SETUP_FRAMES`, the registers the report asks to set, then the main program or
+another entry program, with its arguments. A `WAIT` on digital inputs is answered by simulating the inputs, as the
+cell's sensors would, and a `PAUSE` written in a program is continued, as the operator would; each run ends, or
+stops and is classed. Registers, frames, outputs, flags and files are put back after it. The same day, 37 runs of
+the main programs and of the cycles they call, without `--karel`:
+
+| Where a run ends | Runs | What it is |
+|---|---|---|
+| the program comes back | 24 of 37 | |
+| still running at its time limit (60 to 90 s) | 3 | cycles that loop on, or wait for an operator to continue |
+| waiting on an input or an output another task sets | 3 | the cell: the other task, or a sensor loop with a timer |
+| group I/O the cell does not have (`GO[1]=0`, `R[2]=GI[1]`) | 3 | the cell: the simulated robot has no group I/O configured |
+| a point out of reach, or an axis past its limit | 4 | the robot: points taught for an IRB 4600 and an IRB 6700, run on an R-1000iA/80F |
+
+No run stopped on the converted logic: no register, `CALL`, argument or KAREL error. With `--karel`, the
+calibration cycles writing values with `CA_TPWRITE` and using tools calibrated at run time come back, and a cycle
+ended by `ExitCycle` starts again from its first line, as in RAPID. The run found one difference, now fixed: a
+point exactly on J6 = 180 moved to with a tool kept in a bank register got turn 0 in its `CONFIG`, and the
+controller refused the move (MOTN-018).
+
 ## 11. Stored as written, and every probe run again unattended
 
 Every program converted from the test corpus, 234 forms of instruction between them, was loaded on
@@ -351,8 +396,11 @@ frame names aside. Forms that first differed by a space before the `;` are now w
 controller's way.
 
 [tools/probe_all.py](../tools/probe_all.py) then runs the probes again on both simulators with
-nobody at either pendant, in about half an hour. On ROBOGUIDE: FTP to load, the FANUC COM
-interface to run, the robot's web pages to read. On RobotStudio, where RobotWare 7 and 8 give a PC
+nobody at either pendant, in about half an hour. On ROBOGUIDE: FTP to load, a small KAREL program called
+from the robot's web server to run ([tools/ca_web.kl](../tools/ca_web.kl); the FANUC COM interface when its
+licence is there), the robot's web pages to read: the measurements need no FANUC licence beyond ROBOGUIDE
+itself. Before each group of probes the cell is checked (the robot, its options, no program but its own) and
+its registers, frames and outputs are put back after it ([tools/cells.py](../tools/cells.py)). On RobotStudio, where RobotWare 7 and 8 give a PC
 program no right to load or start programs, a small RAPID module started once
 ([tools/CrossArmServer.mod](../tools/CrossArmServer.mod)) loads and runs each probe module itself, and
 the results are read from the virtual controller's `HOME:` folder:
@@ -408,6 +456,7 @@ the results are read from the virtual controller's `HOME:` folder:
 | frame from a pose chosen in branches (`--karel`) | 4 moves within 0.001 mm of RAPID ([section 53](#53-a-frame-from-a-pose-chosen-in-the-branches-of-an-if-run)) |
 | tool passed by reference | the flange 0.000 mm from RAPID with two tools; bools and optional points as RAPID ([section 54](#54-a-tool-passed-by-reference-run)) |
 | FUNCs giving a text | 6 texts as RAPID works them out ([section 55](#55-funcs-giving-a-text-as-tp-programs-run)) |
+| `TPWrite` showing a value (`--karel`) | 25 lines as RAPID writes them ([section 56](#56-tpwrite-showing-a-value-run)) |
 | ABB probe modules (RobotStudio) | the 16 modules write what RobotStudio measured before, number for number |
 
 For 1.10.0, on 2026-10-12, every probe was run again, in groups of under ten minutes: the 39 on ROBOGUIDE
@@ -423,7 +472,12 @@ frames written part by part, FUNCs copied into their calls and as TP programs, f
 poses computed by KAREL, system variables) were run and gave what was measured. For 1.14.0, on 2026-10-14, the six
 new probes (`StopMove` / `StartMove`, `WaitRob`, `ExitCycle`, a frame from a pose chosen in branches, a tool passed
 by reference, FUNCs giving a text) were run on the R-1000iA/80F (V10.10, with the KAREL option) and gave what was
-measured.
+measured. For 1.15.0, on 2026-12-18, every probe was run again, in groups of under ten minutes: the 50 on ROBOGUIDE
+(R-1000iA/80F, V10.10, with the KAREL option), one of them new (`TPWrite` showing a value), through the KAREL
+program called from the robot's web server, and the ABB probe modules on RobotStudio. Each gave what was measured.
+The probes that sample the robot as it moves read it about every 20 to 35 ms that way (2.5 ms through the COM
+interface), and every 50 to 100 ms where reading back to back slowed the virtual controller's own clock: their
+tolerances were left as they were, and they passed within them.
 
 ## 12. Speeds and zones, measured on both robots
 
@@ -1424,3 +1478,24 @@ early. On ROBOGUIDE (R-1000iA/80F, V10.10):
 |---|---|
 | `CALL F(SR[a],5,1,'0',k)`, `SR[AR[n]]=SR[m]`, `SR[AR[n]]=AR[1]`, the caller reading `SR[k]` | 6 texts as RAPID works them out |
 | a string register doubled (`SR[n]=SR[n]+SR[n]`) | 152 characters held; 304 stop the program (INTP-323); RAPID's texts are 80 at most |
+
+## 56. TPWrite showing a value, run
+
+`MESSAGE` shows a fixed text, and no TP instruction shows a register to the operator. A value known at conversion
+time is written into the `MESSAGE` as RAPID writes it; with `--karel`, a value known at run time only is written on
+the USER screen by CrossArm's KAREL program `CA_TPWRITE`, `CALL CA_TPWRITE(op,format,parts...)`
+([user guide](guide.md#karel-programs---karel)).
+
+[tools/make_tpwrite_probe.py](../tools/make_tpwrite_probe.py) first has RobotStudio (IRB 6700, RobotWare 8.1) write
+30 values to a file with `Write`, which writes them as `TPWrite` does: `\Num`, `\Bool`, `\Pos`, `\Orient`,
+`\Dnum`, `NumToStr` and `ValToStr`, read back as the reference CrossArm writes known values with. It then converts
+a module of `TPWrite`s of values known at run time only with `--karel`, sets the registers, runs each program on
+ROBOGUIDE (R-1000iA/80F, V10.10, with the KAREL option) and reads the line `CA_TPWRITE` wrote:
+
+| Check | Result |
+|---|---|
+| numbers as `\Num` writes them: six significant digits, an exponent from 1E6 up and below 1E-4 (`3.14159`, `123457`, `1.23457E+6`, `1.23E-5`) | the 30 RAPID texts written alike by CrossArm; on ROBOGUIDE, 25 lines as RAPID writes them |
+| `NumToStr(x, d)`, a half rounded to the even digit (`NumToStr(2.5, 0)` = `2`, `NumToStr(0.125, 2)` = `0.12`) | as RAPID |
+| `\Bool` from a flag and from a comparison, `\Pos` from a position register, a text register, `ValToStr`, a line given in three `CALL`s | as RAPID |
+| what the pendant shows, looked at once on ROBOGUIDE's virtual pendant | the USER screen brought up from another screen, 40 characters of a line, the last 9 lines, `MESSAGE` lines among them |
+| a negative constant as a `CALL` argument | refused at load (ASBN-092): CrossArm works it out in a register first |

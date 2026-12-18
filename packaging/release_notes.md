@@ -1,26 +1,19 @@
-## CrossArm 1.14.0
+## CrossArm 1.15.0
 
 CrossArm converts ABB robot programs written in RAPID into FANUC TP programs (`.LS`), with a report of
 everything left to review before commissioning.
 
-**What 1.14 changes:** more of what large industrial cells write is converted, and the report says what stands
-between a "not ready" conversion and a workable one.
+**What 1.15 changes:** proof on the controller, and `TPWrite` showing a value.
 
-- **Motion paused on an input, cycles ended** (`--karel`, KAREL option R632): `StopMove` / `StartMove` and
-  `ExitCycle`, in the program and in TRAPs, by CrossArm's new KAREL programs `CA_STOPMOVE` and `CA_EXITCYCLE`.
-  Without `--karel` they stay TODO, under "motion without a TP equivalent". Measured on ROBOGUIDE.
-- **`WaitRob \InPos`** after a move through a zone: a zero incremental FINE move, the robot on its point before the
-  next line runs.
-- **Calibration:** a routine given a tool by reference that sets its tframe is passed the tool's number; with
-  `--karel`, a frame computed from a pose chosen in the branches of an `IF`.
-- **FUNCs giving a text** are TP programs writing their result in a string register.
-- **Path to workable**, under the decision: the blocking causes to solve, the instructions to convert besides,
-  the verdict `--karel` would give. Diagnostic schema 4.
-- **World zones** are TODO under a cause of their own and listed in the checklist, to set up in DCS: CrossArm
-  converts no safety function. **Modules loaded** that the input does not hold: the files to add.
-- **New mapping keys** (`CROSSARM.STOPPED`, `CROSSARM.STOPMOVE.<INTERRUPT>`, `CROSSARM.STANDSTILL`,
-  `<PROGRAM>.<FUNC>.result`); keys are only added. The number of TODO can go up: routines once left out show
-  their own.
+- **Every program of the test corpus loaded and run** on a FANUC controller in ROBOGUIDE (R-1000iA/80F): the
+  four backups, with and without `--karel`, load in full with no refusal, read back as written, every `CALL`
+  finding its program; run the way a cell starts them, the stops left are the cell's (I/O it lacks, points out of
+  this robot's reach), not the programs'. What it found is fixed: remarks are held to the 32 characters the
+  controller keeps; a point on J6 = 180 moved to with a tool kept in a bank register gets the right turn.
+- **`TPWrite` showing a value:** a value known at conversion time is written into the `MESSAGE`; with `--karel`
+  (KAREL option R632), one known at run time is shown on the USER screen by CrossArm's new KAREL program
+  `CA_TPWRITE`, numbers as RAPID writes them. Measured on ROBOGUIDE and RobotStudio.
+- **All 51 controller probes run again** for this version. No mapping key added, removed or redefined.
 
 Full list: [CHANGELOG](https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md).
 
@@ -32,7 +25,7 @@ test corpus, written for testing; the rest is marked `!TODO` with its cause
 
 **Licence:** free for evaluation and other non-production use; production use needs a commercial licence:
 **enzoleroy56@gmail.com** ([LICENSING.md](https://github.com/LeroyDu56/CrossArm/blob/main/LICENSING.md)).
-Business Source License 1.1; this version becomes Apache 2.0 on 2030-10-14. `python_license.txt` covers the
+Business Source License 1.1; this version becomes Apache 2.0 on 2030-12-18. `python_license.txt` covers the
 Python runtime bundled in the executable.
 
 **Download `CrossArm.exe`**: Windows 10/11, nothing to install, runs offline. Drop a backup on its icon,

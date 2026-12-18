@@ -7,6 +7,7 @@ reference below it is there to look things up, not to read in one go. What Cross
 **Start here**
 - [Quick start](#quick-start)
 - [What to expect](#what-to-expect)
+- [Upgrading to 1.15](#upgrading-to-115)
 - [Upgrading to 1.14](#upgrading-to-114)
 - [Upgrading to 1.13](#upgrading-to-113)
 - [Upgrading to 1.12](#upgrading-to-112)
@@ -102,6 +103,31 @@ Measured, it stays within 4 mm.
   ([speeds and zones](#speeds-and-zones)).
 
 How each figure was measured: [validation.md](validation.md).
+
+## Upgrading to 1.15
+
+A mapping file written by an earlier version is read as before (no key is added, removed or redefined), and the
+command line keeps its options. These changes make a program converted again with 1.15 differ:
+
+- **`TPWrite` showing a value.** A value known at conversion time (a `CONST`, data no program changes) is
+  written into the `MESSAGE` text as RAPID writes it (`TPWrite "Limit " \Num:=nLimit;` with `CONST num
+  nLimit:=250`: `MESSAGE[Limit 250]`); a value read from a point, a frame or a tool is not (commissioning touches
+  them up: the text would keep the old value). With `--karel`, a value known at run time only (`\Num`, `\Dnum`,
+  `\Bool`, `\Pos`, `NumToStr`, `ValToStr`, a text register) is written on the USER screen by CrossArm's new
+  KAREL program `CA_TPWRITE` ([KAREL programs](#karel-programs---karel)), numbers as RAPID writes them, and a
+  fixed text longer than the 24 characters `MESSAGE` takes too. Without `--karel` the text is shown and the value
+  left out, with a warning that now says `--karel` converts it; `"tpwrite_values"` keeps its two values (`"text"`,
+  `"todo"`). *What to do:* with `--karel`, load `ca_tpwrite.pc` with the other KAREL programs, before the `.LS`
+  (a real robot needs the KAREL option, R632); the registers it works numbers and texts out in are the
+  `CROSSARM.CALC<n>` and `CROSSARM.TEXT<n>` registers CrossArm already reserves.
+- **Remarks are 32 characters at most**, the length the controller keeps of a remark line: a longer one was cut
+  by the controller when it loaded the program (the remark of `WaitRob \ZeroSpeed` lost its last word). CrossArm
+  now writes every remark within that length, as it did for TODO lines.
+- **A point exactly on J6 = 180 moved to with a tool (or work object) kept in a bank register**, past the
+  controller's count of frames, gets turn 1 in its `CONFIG`, as with a tool selected by its own number. It got
+  turn 0, and the controller refused the move (MOTN-018). Only for a tool no program changes.
+- **The system named in `crossarm_log.txt`, `crossarm_error.txt` and the diagnostic** (Windows and its release)
+  is read from Windows directly, in the same words: no WMI query runs alongside the conversion any more.
 
 ## Upgrading to 1.14
 
@@ -390,6 +416,7 @@ the TP program stays the main program and calls them with the numbers of the reg
 | `CA_FILE` | open, write and close a text file | `Open` (`\Write`, `\Append`), `Write` (texts, `\Num`, `\NoNewLine`), `Close` |
 | `CA_STOPMOVE` | stops and resumes the robot's motion: in the program moving it (`STOP` / `RESUME`), or from a `TRAP` (the program holding the robot paused and continued) | `StopMove`, `StartMove` (since 1.14) |
 | `CA_EXITCYCLE` | as a task of its own, aborts the program holding the robot and runs it again from its first line | `ExitCycle` (since 1.14) |
+| `CA_TPWRITE` | writes a line on the USER screen of the pendant and brings that screen up: texts, numbers as RAPID writes them, `TRUE` / `FALSE`, a position | `TPWrite` of a value known at run time, and of a fixed text longer than `MESSAGE` takes (since 1.15) |
 
 What it converts:
 - poses the programs change while they run (`VAR` poses, points read with `CRobT`) are kept in position
@@ -407,6 +434,11 @@ What it converts:
 - `StopMove` / `StartMove` and `ExitCycle`, in the program and in `TRAP`s
   ([what is converted](#what-is-converted); measured,
   [validation](validation.md#50-stopmove-and-startmove-run), [section 52](validation.md#52-exitcycle-run));
+- `TPWrite` of a value known at run time: `TPWrite "Parts: " \Num:=nParts;` becomes
+  `CALL CA_TPWRITE(1,10,'Parts: ',R[5])` (the first argument says which part of the line the `CALL` gives, the
+  second how numbers are written: 0 to 9 decimals as `NumToStr`, 10 as `\Num`, 11 as `\Bool`). The USER screen
+  shows 40 characters of a line and the last 9 lines, `MESSAGE` lines among them (measured,
+  [validation](validation.md#56-tpwrite-showing-a-value-run));
 - RAPID's text files: `Open "HOME:" \File:="log.txt", ioLog \Write;` becomes
   `CALL CA_FILE(1,1,1,'UD1:log.txt')`, the iodev a register (here `R[1]`) keeping the file's handle; `Write` and
   `Close` the same. The files of `HOME:` are written on the controller's `UD1:` (its USB memory stick, read
@@ -510,7 +542,7 @@ and a few ABB-specific instructions. The full table:
 | `SetAO` | `AO[n]=counts` | A FANUC analog output takes the module's counts: give the counts per RAPID unit in the [mapping file](#the-mapping-file) (`analog_scales`); until then the line stays TODO |
 | clocks: `ClkReset`, `ClkStart`, `ClkStop`, `ClkRead` | `TIMER[n]=RESET/START/STOP`, `R[m]=TIMER[n]` | In seconds, as `ClkRead`. The timer the waits with `\MaxTime` use is kept apart |
 | `ConfL`, `ConfJ`, `SingArea`, `CirPathMode` | nothing | FANUC does without them: a warning where it does it its own way (`ConfL\Off`: each point keeps its `CONFIG`). `AccSet` / `VelSet` back to their defaults: nothing |
-| `TPWrite` | `MESSAGE[…]` | 24 characters max. A value (`\Num`, `ValToStr`…) cannot be displayed: the text is kept and the report lists the value (`"tpwrite_values": "todo"` keeps a TODO instead) |
+| `TPWrite` | `MESSAGE[…]`; with `--karel`, `CALL CA_TPWRITE(1,10,'Parts: ',R[5])` | 24 characters max. A value known at conversion time is written into the text as RAPID writes it (not one read from a point, frame or tool: touched up at commissioning). With `--karel`, a value known at run time only (`\Num`, `\Dnum`, `\Bool`, `\Pos`, `NumToStr`, `ValToStr`, a text register) and a fixed text longer than 24 characters are written on the USER screen by `CA_TPWRITE` (40 characters of a line shown; measured, [validation](validation.md#56-tpwrite-showing-a-value-run)). Without `--karel` the text is kept and the report lists the value (`"tpwrite_values": "todo"` keeps a TODO instead); `\Orient` known at run time only, a warning |
 | `TPErase` | nothing | No equivalent on the FANUC pendant |
 | `IF / ELSEIF / ELSE` | `IF (...) THEN / ELSE / ENDIF` | `ELSEIF` unrolled, negations pushed down |
 | condition calling the backup's own bool function (`IF HasVision()=TRUE`) | the test the function makes: `IF (DI[5]=OFF)` | For a function that only returns a test, with a remark keeping the RAPID text. `RobOS()` is TRUE (the programs run on a real robot) |
@@ -1141,6 +1173,12 @@ the `.LS` format as FANUC controllers and current ROBOGUIDE versions export it. 
 were measured against an IRB 6700 on an M-20iD/25, an R-2000iC/190S and an R-1000iA/80F; other
 models should be checked in ROBOGUIDE.
 
+### What changes when I upgrade to 1.15?
+A `TPWrite` value known at conversion time is written into the `MESSAGE`; with `--karel`, one known at run time is
+shown on the USER screen by CrossArm's KAREL program `CA_TPWRITE`; remarks are held to the 32 characters the
+controller keeps; a point on J6 = 180 moved to with a tool kept in a bank register gets the right turn. Mapping
+files and the command line keep working. What to do: [upgrading to 1.15](#upgrading-to-115).
+
 ### What changes when I upgrade to 1.14?
 `StopMove` / `StartMove` and `ExitCycle` convert with `--karel`; `WaitRob \InPos` after a move through a zone is
 a zero incremental FINE move; a routine given a tool by reference that sets its tframe is passed the tool's
@@ -1201,7 +1239,9 @@ line. Done in 1.12: an `IF`, `WHILE` or `TEST` whose condition TP cannot write k
 left to the integrator. Done in 1.13: `FOR` bounds worked out at run time, optional arguments, module loads,
 tools built by FUNCs from records, a stationary tool with a work object the robot holds (Remote TCP). Done in 1.14: the motion paused on an input and
 cycles ended from a `TRAP` (with `--karel`), waits for the robot to stand still, calibration routines given the
-tool to set, FUNCs giving a text, and the path from a not ready conversion to a workable one. Sockets are
+tool to set, FUNCs giving a text, and the path from a not ready conversion to a workable one. Done in 1.15: every program
+of the test corpus loaded in full and run on a FANUC controller in ROBOGUIDE, and `TPWrite` showing a value
+(known at conversion time, or at run time with `--karel`). Sockets are
 not planned: a routine using them can be replaced by a program the integrator writes
 (`external_routines`). Further out: other brands behind the same program model (KUKA KRL, Yaskawa INFORM).
 

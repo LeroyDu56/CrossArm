@@ -3,7 +3,20 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
-## Unreleased
+## 1.15.0 — 2026-12-18
+
+Proof on the controller: every program converted from the test corpus loaded in full on a FANUC controller in
+ROBOGUIDE, read back and run the way a cell starts it, and what that found fixed; `TPWrite` showing a value.
+Share of instructions converted: the test corpus at 87 %, 93 % and 91 %, 88 % for the calibration modules as
+they stood until 1.13 (the edge-case modules added since 1.14 are counted apart: 63 %; 78 % all together);
+public open-source programs, about 65 %. Every controller probe, 51 of them, was run again for this version.
+
+**Upgrading:** a `TPWrite` value known at conversion time is written into its `MESSAGE` (not one read from a
+point, frame or tool); with `--karel`, a value known at run time is shown on the USER screen by the new KAREL
+program `CA_TPWRITE` (load `ca_tpwrite.pc` with the other KAREL programs, before the `.LS`; the KAREL option R632
+on a real robot), and without `--karel` its warning says so. Remarks are held to the 32 characters the controller
+keeps. A point exactly on J6 = 180 moved to with a tool kept in a bank register gets turn 1, as the controller
+expects. No mapping key is added, removed or redefined; the diagnostic stays schema 4.
 
 - `tools/load_all.py`: loads a whole conversion on a ROBOGUIDE virtual robot (KAREL programs, SETUP_FRAMES, the
   .LS of every task), notes each refusal, reads every program back and compares it with its file, checks that
@@ -28,6 +41,11 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   (\Num, \Dnum, \Bool, \Pos, NumToStr, ValToStr, a text register) is shown on the USER screen by the new KAREL
   program CA_TPWRITE, numbers as RAPID writes them; it also writes fixed texts longer than MESSAGE takes (the USER
   screen shows 40 characters of a line). Without `--karel` the value is still left out, with a warning that says so.
+- Development tools: both simulators checked before a run and put back after it (`tools/cells.py preflight` /
+  `restore`: the robot, its options, no foreign program, a photo of registers, frames and outputs), long runs in
+  the background with their current step (`tools/bg.py`), ROBOGUIDE driven through a small KAREL program called
+  from the robot's web server when the FANUC COM interface is not licensed (`tools/ca_web.kl`), and the
+  RobotStudio probe server started and restarted by a RobotStudio add-in serving HTTP on 127.0.0.1:58080.
 
 ## 1.14.0 — 2026-10-14
 

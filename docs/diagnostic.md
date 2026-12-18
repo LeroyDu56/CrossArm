@@ -71,7 +71,7 @@ of the backup by chance, so the test checks numbers in the report's text, not in
 
 ## Schema
 
-`schema_version` is 4 (CrossArm 1.14.0). A later version adds keys, never removes one, as for `crossarm_summary.json`.
+`schema_version` is 4 (since CrossArm 1.14.0; 1.15.0 writes the same). A later version adds keys, never removes one, as for `crossarm_summary.json`.
 
 - 4 adds, to `conversion` and to each task: `blocking_causes` (the blocking causes of the verdict, each with its
   TODO, by the cause's name), `causes_to_workable` (the blocking causes to solve for a workable verdict, the fewest

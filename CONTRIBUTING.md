@@ -69,13 +69,19 @@ python tools/probe_all.py                          # every controller probe, on 
 python tools/check_conventions.py run | check      # axis conventions on the robots loaded now
 python tools/probe_motion.py run | fit | check      # speeds and zones, measured on both simulators
 python tools/make_path_probe.py run | check         # the path where zones matter, on both simulators
+python tools/load_all.py crossarm_<name>           # a whole conversion loaded on ROBOGUIDE, read back, CALLs checked
+python tools/run_all.py crossarm_<name>            # a whole conversion run on ROBOGUIDE, each stop said and classed
+python tools/cells.py preflight | restore          # both simulators checked before a run, put back after it
+python tools/bg.py wait <tag>                      # a run started with --bg <tag>: its step, or its summary
 ```
 
-`probe_all.py` loads the probe programs by FTP, runs them through the FANUC COM interface and reads
-the registers from the robot's web pages: a ROBOGUIDE cell with its virtual pendant switched off, on
-the same machine, one cell open at a time. It overwrites frames and registers: use a test cell. The
-ABB probes need a RobotStudio station with `tools/CrossArmServer.mod` loaded in T_ROB1 and started
-from `main`; without it they are skipped.
+`probe_all.py` loads the probe programs by FTP, runs them through a small KAREL program called from the
+robot's web server (`tools/ca_web.kl`, loaded by the tools themselves; the FANUC COM interface when it is
+licensed) and reads the registers from the robot's web pages: a ROBOGUIDE cell with its virtual pendant
+switched off, on the same machine, one cell open at a time. It overwrites frames and registers: use a test
+cell (`cells.py` takes a photo of them before and puts them back after). The ABB probes need a RobotStudio
+station with `tools/CrossArmServer.mod` loaded in T_ROB1 and started from `main` (started by the tools when
+a RobotStudio add-in serving HTTP on 127.0.0.1:58080 is there); without it they are skipped.
 
 ## Layout
 
@@ -92,7 +98,8 @@ src/crossarm/
   karel/                 CrossArm's own KAREL programs (.kl), written with --karel
   licence.py             licence file check (evaluation copy without one)
 tools/                   controller probes (make_*_probe.py), the ROBOGUIDE and RobotStudio runners
-                         (roboguide.py, robotstudio.py and CrossArmServer.mod, probe_all.py),
+                         (roboguide.py, ca_web.kl, robotstudio.py and CrossArmServer.mod, probe_all.py,
+                         load_all.py, run_all.py, cells.py, bg.py),
                          corpus_snapshot.py, tp_forms.py, icon and preview generators
 packaging/               CrossArm.exe entry script, icon and release notes (built by .github/workflows/release.yml)
 tests/
