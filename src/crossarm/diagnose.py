@@ -62,7 +62,7 @@ from crossarm.rapid.system_info import read_system
 from crossarm.rapid.tokens import RESERVED_WORDS, TokenKind
 from crossarm.rapid.walk import split_params, walk_statements
 from crossarm.summary import run_path
-from crossarm.support import InternalError, crossarm_frame, recording_internal
+from crossarm.support import InternalError, crossarm_frame, operating_system, recording_internal
 
 SCHEMA_VERSION = 4
 DIAG_JSON = "crossarm_diag.json"
@@ -416,9 +416,10 @@ def _internal_errors(recorded: list[InternalError], sources: dict[str, str]) -> 
 
 
 def environment() -> dict[str, object]:
+    system, release = operating_system()
     return {
-        "os": platform.system() or "unknown",
-        "os_release": platform.release() or "",
+        "os": system,
+        "os_release": release or "",
         "python": platform.python_version(),
         "exe": bool(getattr(sys, "frozen", False)),
         "day": date.today().isoformat(),

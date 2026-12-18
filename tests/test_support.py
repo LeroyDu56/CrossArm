@@ -3,9 +3,14 @@
 
 """What a user can send when something goes wrong: the conversion log and the error report."""
 
-from crossarm import __version__
+import platform
+import sys
+
+import pytest
+
+from crossarm import __version__, diagnose
 from crossarm.pipeline import run
-from crossarm.support import environment, write_error_report
+from crossarm.support import environment, operating_system, write_error_report
 
 
 def test_every_conversion_leaves_a_log_next_to_its_report(tmp_path, fixtures_dir):
@@ -45,3 +50,22 @@ def test_an_error_report_keeps_the_whole_traceback(tmp_path):
 def test_environment_names_the_version_and_the_system():
     text = environment()
     assert text.startswith(f"CrossArm {__version__} · Python ")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_the_system_is_named_without_a_wmi_query(monkeypatch):
+    """platform asks WMI, in a thread CPython leaves running past its timeouts: the log and the diagnostic read
+    sys.getwindowsversion() instead, and name the system and its release as platform does."""
+    system, release = platform.system(), platform.release()  # before WMI is barred: platform caches them
+
+    def no_wmi(*_args):
+        raise AssertionError("WMI queried")
+
+    monkeypatch.setattr(platform, "_wmi_query", no_wmi)
+    monkeypatch.setattr(platform, "uname", no_wmi)
+    monkeypatch.setattr(platform, "platform", no_wmi)
+    assert operating_system() == (system, release)
+    windows = sys.getwindowsversion()
+    assert f" · {system}-{release}-{windows.major}.{windows.minor}.{windows.build}-SP" in environment()
+    diag = diagnose.environment()
+    assert (diag["os"], diag["os_release"]) == (system, release)
