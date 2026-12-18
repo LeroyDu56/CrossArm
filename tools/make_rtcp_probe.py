@@ -158,11 +158,13 @@ def write() -> None:
 
 
 def _sampler(stop: threading.Event, frames: tuple[str, str], out: list[str]) -> None:
-    """md/CURPOS.DG read over and over: 't x y z w p r' of the user frame position while those frames are selected."""
+    """md/CURPOS.DG read every 100 ms: 't x y z w p r' of the user frame position while those frames are selected.
+    Not faster: the web server read back to back slows the virtual controller's own clock (measured: the speed along
+    the part read 9 mm/s for v20 back to back, 16 mm/s every 50 ms)."""
     import roboguide
 
     start = time.monotonic()
-    while not stop.is_set():
+    while not stop.wait(0.1):
         try:
             text = roboguide.page("md/CURPOS.DG")
         except OSError:
