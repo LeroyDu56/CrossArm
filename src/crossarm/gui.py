@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Enzo LEROY
 # SPDX-License-Identifier: BUSL-1.1
 
-"""Desktop window (Tkinter, part of Python: no extra dependency).
+"""Classic desktop window (Tkinter, part of Python: no extra dependency): opens where the main one (webui.py)
+cannot, WebView2 or pywebview missing, or with CROSSARM_CLASSIC=1.
 
 Written for someone who has never seen CrossArm and will not read a log:
 
@@ -25,9 +26,7 @@ they are inspected and converted straight away.
 """
 
 import json
-import os
 import queue
-import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -42,6 +41,7 @@ from crossarm._icon import PNG as ICON_PNG
 from crossarm.convert import ConversionConfig
 from crossarm.convert.analysis import NOT_READY, READY, WORKABLE
 from crossarm.convert.coverage import fmt_percent
+from crossarm.desktop import close_splash, open_in_explorer, sharp_on_high_dpi
 from crossarm.fanuc.ktrans import find_ktrans
 from crossarm.fanuc.maketp import TpRequest, check_robot, find_maketp
 from crossarm.fanuc.usage import is_fanuc_input, read_controller
@@ -59,6 +59,7 @@ from crossarm.summary import (
     summarize,
 )
 from crossarm.support import write_error_report
+from crossarm.window_state import CONTACT, HOW_IT_WORKS, ISSUE_URL, LICENCE_TEXT, mapping_description, move_decisions
 
 RAPID_PATTERNS = " ".join(f"*{s}" for s in sorted(RAPID_SUFFIXES))
 
@@ -77,92 +78,6 @@ PRIMARY = "#1F2A44"
 PRIMARY_HOVER = "#2F3F66"
 PRIMARY_OFF = "#A7AFBD"
 FONT = "Segoe UI"
-# The issue form for a diagnostic report: the browser opens it empty, the user attaches the files. No data in the URL.
-ISSUE_URL = "https://github.com/LeroyDu56/CrossArm/issues/new?template=diagnostic_report.yml"
-CONTACT = "enzoleroy56@gmail.com"
-
-HOW_IT_WORKS = """\
-What CrossArm does
-CrossArm reads an ABB robot program (RAPID) and writes the equivalent FANUC programs (.LS). \
-Motions, frames, I/O, registers and program logic are converted. What cannot be converted \
-faithfully is never guessed: it is marked TODO in the program and listed in the report.
-
-What you get, next to your ABB backup
-  - one .LS program per RAPID routine, to load in ROBOGUIDE or on the controller;
-  - crossarm_report.html: what was converted, what needs review, and the frames and I/O \
-to set up on the robot;
-  - SETUP_FRAMES.LS: sets the tool and user frames on the robot, run once before the \
-programs instead of typing the values in (it starts with a pause, since it overwrites them);
-  - crossarm_mapping.json: the frame, register and I/O numbers the programs use.
-
-Getting the numbers right
-The first run numbers everything from 1. To match your cell: give the backup of the FANUC \
-robot in step 2 (its numbers already in use are left free), or edit crossarm_mapping.json, \
-choose it in step 3 and convert again.
-
-A robot that cannot load .LS programs
-Without the ASCII Upload option, a FANUC controller loads only binary .TP programs. If \
-ROBOGUIDE is installed, step 4 has FANUC MakeTP write them too, in a TP folder to copy to \
-a USB stick: choose the ROBOGUIDE robot folder (...\\Robot_1) of a robot like yours, of the \
-same software version. MakeTP loads each program into that robot's virtual controller: \
-with its cell open in ROBOGUIDE it is quicker, but a program of the same name there is removed.
-
-Converting again for a robot already commissioned
-The points are touched up on the robot at commissioning. When the ABB program changes later, \
-step 5 keeps those touch-ups: give the robot's programs as they are now (.LS, or .TP decoded \
-by FANUC PrintTP with the robot of step 4) and the CrossArm output they were converted into \
-(its crossarm_points.json). A point unchanged in the backup keeps its taught value; one whose \
-ABB position or frame changed gets the new theoretical value, to touch up again. The report \
-lists each point.
-
-What TP cannot compute
-Some RAPID computes poses while it runs (PoseMult, PoseInv, RelTool, DefFrame of poses and points the programs change, frames calibrated from them) and writes text files. TP cannot: those lines stay TODO, and the report says how many KAREL would convert. Step 6 writes them as calls to CrossArm's KAREL programs, in a KAREL folder: load each .pc before the programs. The robot needs the KAREL option (R632). Sockets stay TODO.
-
-Moves inside routines
-Many backups move through the integrator's own routines (a "MoveL" that also picks a station, \
-checks a zone...). One that only moves is converted as the move. One that also does something \
-else is your call: after a conversion, "choose which to convert" lists them with what they do \
-besides; ticked ones are converted as the plain move, and that extra part is left out.
-
-Before running a robot
-The programs are a starting point for commissioning, not programs to run blind. Load them \
-in ROBOGUIDE, work through every TODO in the report, and check reachability: another robot \
-model may need another posture. The points are the ABB's, as theoretical points: touch them \
-up on the robot. The path between them stays within 10 mm of the ABB's.
-
-Your files
-Everything runs on this computer: no file is sent anywhere. The output is written next to \
-your input, in a new crossarm_<name> folder; a previous one is never overwritten.
-
-Helping improve CrossArm
-"Create diagnostic report" writes crossarm_diag.md and crossarm_diag.json next to your input: \
-what CrossArm understood and converted, as counts only, with no name, comment, text, position or \
-path of your backup. Read the .md to see exactly what it holds. Nothing is sent: "Open a GitHub \
-issue" opens the issue page in your browser, where you attach the two files if you choose to. \
-"Anonymized copy" writes a .zip of the backup that converts the same, every name and text replaced.
-
-Licence
-Free for evaluation, development, teaching and personal use. Production use needs a \
-commercial licence: enzoleroy56@gmail.com. Without one, every program CrossArm writes starts \
-with "CrossArm EVALUATION copy". A licence is on quote, per company, valid for one year, renewable: \
-the steps are in LICENSING.md on GitHub. To install a licence file, click the licence status at the \
-top right of the window.
-CrossArm is independent and not affiliated with ABB or FANUC."""
-
-
-def open_in_explorer(path: Path) -> None:
-    if sys.platform == "win32":
-        os.startfile(path)
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
-
-
-def mapping_description(path: Path) -> str:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    pinned = sum(len(v) for k, v in data.items() if isinstance(v, dict) and k not in ("limits", "reserved"))
-    task = f" (task {data['task']})" if isinstance(data.get("task"), str) else ""
-    return f"{path.name}{task}: {plural(pinned, 'number')} pinned."
-
 
 class Step:
     """One numbered card: title, explanation, buttons, and a status line saying what was found."""
@@ -295,6 +210,7 @@ class App(tk.Tk):
         self.last: pipeline.RunOutput | None = None
         self.busy = False
         self.convert_after_inspection = False
+        self.note = ""  # why this window opened (launch)
         self.log_lines: list[str] = []
         self.log_window: tk.Toplevel | None = None
         self.messages: queue.Queue[tuple[str, object]] = queue.Queue()
@@ -797,7 +713,7 @@ class App(tk.Tk):
     def convert(self) -> None:
         if self.source is None or self.busy:
             return
-        self.log_lines.clear()
+        self.log_lines[:] = [self.note] if self.note else []
         self._set_busy("Converting...")
         source, target, mapping = self.source, self.target, self.mapping
         tp = TpRequest(self.tp_robot) if self.tp_robot else None
@@ -1052,12 +968,7 @@ class App(tk.Tk):
             status.config(text=self.licence.describe(), fg=OK if self.licence.licensed else TEXT)
             text = message or (
                 f"Licence file: {self.licence.path}" if self.licence.licensed else
-                "CrossArm is free to evaluate, develop with, teach and learn. Using its programs in production —"
-                " on a robot doing real work, or delivered to a customer — needs a commercial licence. Without"
-                " one, every program it writes starts with \"CrossArm EVALUATION copy\".\n\n"
-                "To get a licence, write to enzoleroy56@gmail.com with your company, a contact, your country and"
-                " what you plan to convert. It is on quote, per company, valid for one year from its issue date,"
-                " renewable. The steps: LICENSING.md in the CrossArm repository on GitHub."
+                LICENCE_TEXT
             )  # fmt: skip
             detail.config(text=text, fg=FAIL if failed else MUTED)
 
@@ -1113,49 +1024,12 @@ class App(tk.Tk):
             open_in_explorer(report)
 
 
-def move_decisions(run: pipeline.RunOutput) -> list[tuple[str, str, str, int, str, bool]]:
-    """(upper-case key, name, instruction, calls, what else it does, converted) for every routine of this run
-    that makes a move and something else: the ones the user decides on."""
-    found: dict[str, list] = {}
-    for task in run.tasks:
-        for use in task.result.move_routines if task.result else []:
-            if use.pure:
-                continue
-            key = use.name.upper()
-            if key in found:
-                found[key][2] += use.calls
-            else:
-                found[key] = [use.name, use.instruction, use.calls, use.also_does, use.converted]
-    return [(key, *found[key]) for key in sorted(found, key=lambda k: -found[k][2])]  # type: ignore[misc]
-
-
-def _sharp_on_high_dpi() -> None:
-    """Without this, Windows scales the window as a bitmap on 125-150 % displays: blurry text."""
-    if sys.platform == "win32":
-        try:
-            import ctypes
-
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-            # Own taskbar entry and icon, instead of being grouped under python.exe.
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("crossarm.desktop")
-        except (AttributeError, OSError):
-            pass
-
-
-def close_splash() -> None:
-    """CrossArm.exe shows a splash image the moment it is launched, while it unpacks (2 to 3 s
-    with nothing on screen otherwise, and users launch it again). Close it once the window
-    is up. pyi_splash only exists in an executable built with PyInstaller --splash."""
-    try:
-        import pyi_splash  # type: ignore[import-not-found]
-    except ImportError:
-        return
-    pyi_splash.close()
-
-
-def launch(paths: list[Path] | None = None) -> None:
-    _sharp_on_high_dpi()
+def launch(paths: list[Path] | None = None, note: str = "") -> None:
+    """`note`: why this window opens rather than the main one; first line of the log."""
+    sharp_on_high_dpi()
     app = App()
+    app.note = note
+    app.log_lines += [note] if note else []
     app.update_idletasks()
     app.after(0, close_splash)  # the window is drawn: the splash can go
     if paths:

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Enzo LEROY -->
+<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- The window's page. webui.page() puts style.css and app.js in it as one string: no server, no file to load, and
+     the policy below lets nothing else run or load. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="@@POLICY@@">
+<title>CrossArm</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header id="top"></header>
+<div id="activity" role="progressbar" aria-label="Working" hidden></div>
+<div id="strip"></div>
+<div id="main">
+  <nav id="left" aria-label="Cell inputs">
+    <div id="inputs"></div>
+    <div id="act"></div>
+  </nav>
+  <main id="right">
+    <div id="tabs"></div>
+    <div id="pane" tabindex="-1"></div>
+  </main>
+</div>
+<div id="drop" hidden></div>
+<dialog id="dialog"></dialog>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

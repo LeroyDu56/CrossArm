@@ -41,8 +41,26 @@ def test_the_exe_runs_every_command_of_the_command_line():
     assert all(is_command_line([name, "x"]) for name in sub.choices)
 
 
+def test_the_classic_window_opens_where_the_main_one_cannot_and_says_why(monkeypatch, tmp_path):
+    import types
+
+    from crossarm import webui
+
+    opened = []
+    classic = types.SimpleNamespace(launch=lambda paths, note="": opened.append((paths, note)))
+    monkeypatch.setitem(sys.modules, "crossarm.gui", classic)
+    monkeypatch.delenv(webui.CHECK, raising=False)
+    monkeypatch.setattr(webui, "launch", lambda paths: "pywebview is not installed")
+    assert main([str(tmp_path)]) == 0
+    assert opened == [([tmp_path], "Classic window: pywebview is not installed.")]
+    monkeypatch.setattr(webui, "launch", lambda paths: "")  # the main window opened, and was closed
+    assert main([]) == 0
+    assert len(opened) == 1
+
+
 def test_exe_command_line_version_and_help_without_a_window(capsys, monkeypatch):
-    monkeypatch.setitem(sys.modules, "crossarm.gui", None)  # importing the GUI (Tk) would fail
+    monkeypatch.setitem(sys.modules, "crossarm.gui", None)  # importing a window would fail
+    monkeypatch.setitem(sys.modules, "crossarm.webui", None)
     assert main(["--version"]) == 0
     assert capsys.readouterr().out.strip() == f"CrossArm {__version__}"
     assert main(["--help"]) == 0

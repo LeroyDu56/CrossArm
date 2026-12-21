@@ -165,10 +165,10 @@ def test_the_window_says_what_step_5_found_and_how_many_points_were_kept(case):
     assert usable and text == "2 robot programs read. Earlier conversion: crossarm_points.json found (7 points)."
     # without the earlier output, found next to the mapping file given back
     check = pipeline.check_keep([case / "robot"], case / "out1" / "crossarm_mapping.json")
-    assert check.beside_mapping and "found next to the mapping file of step 3" in describe_keep(check)[0]
+    assert check.beside_mapping and "found next to your mapping file" in describe_keep(check)[0]
     text, usable = describe_keep(pipeline.check_keep([case / "robot"]))
     assert not usable and "No crossarm_points.json of an earlier conversion: add the CrossArm output folder" in text
-    # .TP are only counted: PrintTP runs when converting, with the robot of step 4
+    # .TP are only counted: PrintTP runs when converting, with the ROBOGUIDE robot chosen
     tp = case / "robot_tp"
     tp.mkdir(exist_ok=True)
     (tp / "STATION.TP").write_bytes(b"binary")

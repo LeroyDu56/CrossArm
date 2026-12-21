@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Enzo LEROY
 # SPDX-License-Identifier: BUSL-1.1
 
-"""What the window says, in plain words: kept apart from Tkinter so it can be tested.
+"""What the window says, in plain words: kept apart from the interface so it can be tested.
 
 The desktop app is used by people who will not read a log. Each step tells them
 what CrossArm understood from their input, and the result tells them what needs
@@ -68,18 +68,18 @@ def describe_keep(check: KeepCheck, tp_robot: bool = False) -> tuple[str, bool]:
         found.append(f"{plural(check.programs, 'robot program')} read")
     if check.tp_files:
         found.append(f"{plural(check.tp_files, '.TP', '.TP')} to decode by FANUC PrintTP when converting"
-                     + (" (with the robot of step 4)" if tp_robot else ": choose a ROBOGUIDE robot of the same software"
-                        " in step 4 (it also writes the new programs as .TP)"))  # fmt: skip
+                     + (" (with the ROBOGUIDE robot chosen)" if tp_robot else ": choose a ROBOGUIDE robot of the same software"
+                        ' under "Binary .TP programs" (it also writes the new programs as .TP)'))  # fmt: skip
     if check.unread:
         found.append(f"{plural(len(check.unread), 'program')} not readable ({', '.join(sorted(check.unread)[:3])})")
     text = (", ".join(found) if found else "No robot program found (.LS or .TP)") + "."
     if check.earlier:
         points = sum(len(e.points) for e in check.earlier)
-        where = " next to the mapping file of step 3" if check.beside_mapping else ""
+        where = " next to your mapping file" if check.beside_mapping else ""
         text += f" Earlier conversion: {POINTS_FILE} found{where} ({plural(points, 'point')})."
     else:
         text += (f" No {POINTS_FILE} of an earlier conversion: add the CrossArm output folder the robot's programs"
-                 " were converted into, or choose its crossarm_mapping.json in step 3.")  # fmt: skip
+                 ' were converted into, or choose its crossarm_mapping.json under "Your numbering".')  # fmt: skip
     usable = bool(check.earlier) and bool(check.programs or (check.tp_files and tp_robot))
     return text, usable
 
@@ -125,6 +125,8 @@ class Summary:
     # (level, text), most important first. WARN: must be dealt with before the programs are
     # loaded or run; INFO: where the work is; GOOD: something that went as it should.
     attention: list[tuple[str, str]] = field(default_factory=list)
+    # The lines of attention that ask for something to be done; the others only inform.
+    to_do: list[tuple[str, str]] = field(default_factory=list)
     report: Path | None = None
     # The decision, every task counted together, by the rule of the report's analysis (crossarm.convert.analysis).
     decision: Verdict | None = None
@@ -178,6 +180,12 @@ def summarize(run: RunOutput) -> Summary:
                       report=report)  # fmt: skip
     several = len(run.tasks) > 1
     attention = summary.attention
+
+    def act(level: str, text: str) -> None:
+        """A line that asks for something to be done."""
+        attention.append((level, text))
+        summary.to_do.append((level, text))
+
     notes = [note for t in run.tasks if t.result for note in t.result.notes]
     summary.decision = decide(
         programs=run.programs, percent=coverage.percent, todo=run.todo, blocking=blocking_causes(notes),
@@ -193,28 +201,28 @@ def summarize(run: RunOutput) -> Summary:
         where = f"{task.task}: " if several else ""
         for c in task.result.capacity if task.result else []:
             if not c.fits:
-                attention.append((WARN, (
+                act(WARN, (
                     f"{where}{RESOURCE_NAMES.get(c.resource, c.resource)}: {c.highest} needed, "
                     f"the controller holds {c.limit}. Pin numbers in the mapping file or raise the limit."
-                )))  # fmt: skip
+                ))  # fmt: skip
     # 1b. What the robot must know before it moves: nothing in the programs sets the payload.
     payloads = sum(len(t.result.payloads()) + len(t.result.unknown_payloads()) for t in run.tasks if t.result)
     if payloads:
         text = (f"Set the payload of {plural(payloads, 'tool')} on the robot (PAYLOAD) before running: "
                 "mass and centre of gravity are in the report.")  # fmt: skip
-        attention.append((WARN, text))
+        act(WARN, text)
     # 1c. A bug in CrossArm, caught on one statement: the rest was converted, this must be reported.
     internal = sum(1 for t in run.tasks if t.result for n in t.result.notes if n.category == Blocker.INTERNAL)
     if internal:
         text = (f"{plural(internal, 'statement')} hit an internal error in CrossArm and {'is' if internal == 1 else 'are'}"
                 " marked TODO: please send the report and crossarm_log.txt so it can be fixed.")  # fmt: skip
-        attention.append((WARN, text))
+        act(WARN, text)
     # 2. Code that was not read.
     errors = sum(len(t.syntax_errors) for t in run.tasks)
     if errors:
         verb = "was" if errors == 1 else "were"
         text = f"{plural(errors, 'RAPID statement')} could not be read and {verb} skipped: listed at the end of the report."
-        attention.append((WARN, text))
+        act(WARN, text)
     # 2b. The frames: one program sets them all, rather than every value typed on the pendant.
     setups = [t.result.setup.program.name for t in run.tasks
               if t.result and t.result.setup and t.result.setup.program]  # fmt: skip
@@ -223,7 +231,7 @@ def summarize(run: RunOutput) -> Summary:
         text = (f"{' and '.join(f'{name}.LS' for name in setups)} set{'s' if len(setups) == 1 else ''} the"
                 f" {plural(frames, 'tool and user frame')} on the robot: run {'it' if len(setups) == 1 else 'them'}"
                 " once before the programs instead of typing the values in.")  # fmt: skip
-        attention.append((INFO, text))
+        act(INFO, text)
     # 2c. Programs the user did not ask for, but which the others call.
     called = sum(len(t.result.from_system) for t in run.tasks if t.result)
     if called:
@@ -238,15 +246,15 @@ def summarize(run: RunOutput) -> Summary:
                 f"{'is' if len(banked) == 1 else 'are'} kept in PR[{registers[0]}] to PR[{registers[-1]}] and loaded "
                 "before use: keep those registers free, or raise the controller's number of frames and set it "
                 "under limits in the mapping file.")  # fmt: skip
-        attention.append((INFO, text))
+        act(INFO, text)
     # 1d. Speeds and zones measured on another arm than the target's.
     config = run.config
     if config is not None and config.target_robot and not config.motion_profile_source:
-        attention.append((WARN, (
+        act(WARN, (
             f"Target robot {config.target_robot}: speeds and zones were measured on the "
             f"{config.motion_profile.name}, and another arm can differ by twice as much. Check joint speeds and "
             "corners on the robot, or measure it (see the report)."
-        )))  # fmt: skip
+        ))  # fmt: skip
     # 2e. Corners the FANUC cannot round as much as the ABB did at that speed.
     capped = sum(1 for t in run.tasks if t.result for use in t.result.zones.values() if use.capped)
     if capped:
@@ -258,8 +266,8 @@ def summarize(run: RunOutput) -> Summary:
     if taken:
         verb = "is" if taken == 1 else "are"
         text = (f"{plural(taken, 'number')} pinned in your mapping file {verb} already used on the FANUC robot: "
-                "intended if it is the same signal or frame.")  # fmt: skip
-        attention.append((INFO, text))
+                "check that it is the same signal or frame.")  # fmt: skip
+        act(INFO, text)
     renamed = sum(1 for t in run.tasks if t.result for n in t.result.notes if n.category == Blocker.RENAMED)
     if renamed:
         text = (f"{plural(renamed, 'program')} renamed so as not to replace a program of the same name "
@@ -276,8 +284,8 @@ def summarize(run: RunOutput) -> Summary:
         calls = sum(waiting.values())
         names = ", ".join(sorted(waiting, key=lambda name: -waiting[name])[:4]) + (", ..." if len(waiting) > 4 else "")
         text = (f"{plural(calls, 'move')} {'is' if calls == 1 else 'are'} made inside routines that also do something"
-                f" else ({names}), so they are not converted yet: choose below which ones to convert as moves.")  # fmt: skip
-        attention.append((INFO, text))
+                f" else ({names}), so they are not converted yet: choose which ones to convert as moves.")  # fmt: skip
+        act(INFO, text)
     blockers: Counter[str] = Counter()
     for task in run.tasks:
         for category, count, _ in task.result.grouped("TODO") if task.result else []:
@@ -287,23 +295,25 @@ def summarize(run: RunOutput) -> Summary:
         blockers.pop(Blocker.MOVE_ROUTINE, None)  # just said
     if blockers:
         category, count = blockers.most_common(1)[0]
-        attention.append((INFO, f"Most items to review come from: {category} ({count * 100 // run.todo} %)."))
+        act(INFO, f"Review the {plural(run.todo, 'item')} marked TODO, listed in the report."
+                  f" Most come from: {category} ({count * 100 // run.todo} %).")  # fmt: skip
     elif run.programs and not errors:
         attention.append((GOOD, "Nothing to review: every routine was converted."))
     # 5. The numbering.
     if run.controller is not None:
         attention.append((GOOD, f"Numbers already used on the FANUC robot were left free ({run.controller.summary()})."))
     elif run.programs:
-        attention.append((INFO, "No FANUC backup was given: numbering starts at 1 and may clash with the robot's own."))
+        act(INFO, "No FANUC backup was given, so numbering starts at 1: check it against the numbers the robot already uses,"
+                  " or add its backup and convert again.")  # fmt: skip
     # 6. The binary .TP copies, when asked for.
     exports = [t.tp for t in run.tasks if t.tp is not None]
     problem = next((e.problem for e in exports if e.problem), "")
     refused = sum(len(e.refused) for e in exports)
     made = sum(len(e.made) for e in exports)
     if problem:
-        attention.append((WARN, f"No .TP written: {problem}. The .LS programs are written as usual."))
+        act(WARN, f"No .TP written: {problem}. The .LS programs are written as usual.")
     elif refused:
-        attention.append((WARN, f"MakeTP refused {plural(refused, 'program')}: see the report; load their .LS instead."))
+        act(WARN, f"MakeTP refused {plural(refused, 'program')}: see the report; load their .LS instead.")
     if made:
         text = f"{plural(made, 'program')} also written as .TP in the {TP_FOLDER} folder, ready to copy to a USB stick."
         attention.append((GOOD, text))
@@ -312,12 +322,12 @@ def summarize(run: RunOutput) -> Summary:
     names = sorted({name for export in karel for name in export.written})
     if names:
         problem = next((e.problem for e in karel if e.problem), "")
-        attention.append((WARN if problem else GOOD,
-                          f"KAREL programs {', '.join(names)} in the {KAREL_FOLDER} folder: load them before the programs;"
-                          f" the robot needs the KAREL option (R632)." + (f" Not compiled: {problem}." if problem else "")))  # fmt: skip
+        act(WARN if problem else GOOD,
+            f"KAREL programs {', '.join(names)} in the {KAREL_FOLDER} folder: load them before the programs;"
+            f" the robot needs the KAREL option (R632)." + (f" Not compiled: {problem}." if problem else ""))  # fmt: skip
     would = sum(t.result.karel_todo for t in run.tasks if t.result)
     if would:
-        text = (f"{plural(would, 'TODO', 'TODO')} would be converted with KAREL programs (step 6, or --karel), loaded"
+        text = (f"{plural(would, 'TODO', 'TODO')} would be converted with KAREL programs (turn that option on, or --karel), loaded"
                 " before the programs: a real robot needs the KAREL option (R632).")  # fmt: skip
         attention.append((INFO, text))
     return summary

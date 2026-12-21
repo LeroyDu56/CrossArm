@@ -167,7 +167,7 @@ def _loading(result: ConversionResult, tp: TpExport | None, tp_where: str) -> tu
             "ascii-upload",
             "The controller has the ASCII Upload option (R507): it loads the .LS programs",
             note=f"{problem}Without it, a controller loads only binary .TP programs: convert again with"
-                 " <code>--tp</code> (step 4 of the window) to have FANUC MakeTP, installed with ROBOGUIDE, write"
+                 " <code>--tp</code> (Binary .TP programs in the window) to have FANUC MakeTP, installed with ROBOGUIDE, write"
                  " them in a TP folder to copy to a USB stick.",
         ))  # fmt: skip
     for name, why in tp.refused if tp is not None else ():

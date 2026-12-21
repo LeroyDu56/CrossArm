@@ -18,12 +18,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: python -m pip install -e ".[dev]" pyinstaller
+        run: python -m pip install -e ".[dev,gui]" pyinstaller  # gui: pywebview, built into the exe
       - name: Tests
         run: python -m pytest -q
       - name: Build
+        # --exclude-module setuptools: cffi names it for a compiler CrossArm never runs, 1.5 MB for nothing
         # --splash: shown the moment the exe starts, while it unpacks (1 to 2 s with nothing on screen otherwise)
-        run: python -m PyInstaller --onefile --windowed --name CrossArm --icon packaging/crossarm.ico --splash packaging/splash.png --paths src --add-data "src/crossarm/karel/*.kl:crossarm/karel" packaging/crossarm_app.py
+        run: python -m PyInstaller --onefile --windowed --name CrossArm --icon packaging/crossarm.ico --splash packaging/splash.png --paths src --exclude-module setuptools --add-data "src/crossarm/karel/*.kl:crossarm/karel" --add-data "src/crossarm/ui/*:crossarm/ui" packaging/crossarm_app.py
       - name: Smoke test (no window)
         shell: pwsh
         run: |

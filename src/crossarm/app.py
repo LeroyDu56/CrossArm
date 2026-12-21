@@ -14,12 +14,17 @@ The exe is built windowed (no console of its own): on the command line it attach
 it was started from, so its output shows there. cmd.exe waits for it in a script (.bat); typed at
 the prompt, `start /wait CrossArm.exe convert ...` waits for it and sets %ERRORLEVEL%.
 
+The window is webui.py, shown by WebView2, a part of Windows 11 and of most Windows 10. Where it cannot open, or
+with CROSSARM_CLASSIC=1, the Tk window of gui.py opens instead; its log says why.
+
 CROSSARM_NO_GUI=1 runs the dropped-files conversion without a window (used to smoke-test the exe).
 """
 
 import os
 import sys
 from pathlib import Path
+
+from crossarm.desktop import close_splash
 
 # First arguments that select the command line rather than files dropped on the icon.
 CLI_COMMANDS = frozenset({"convert", "parse", "stats", "diagnose", "anonymize", "diff", "kit", "fleet"})  # every `crossarm` command (tested)
@@ -37,23 +42,29 @@ def main(argv: list[str] | None = None) -> int:
     paths = [Path(p) for p in args]
     if os.environ.get("CROSSARM_NO_GUI") == "1":
         from crossarm import pipeline
-        from crossarm.gui import close_splash
 
         close_splash()  # no window will replace it
         result = pipeline.run(paths)
         print(f"{result.programs} programs, {result.todo} TODO -> {result.folder}")
         return 0
 
-    from crossarm.gui import launch
+    from crossarm import webui
 
-    launch(paths)
+    reason = webui.launch(paths)
+    if reason and (check := webui.check_file()):
+        check.write_text(f"{reason}\n", encoding="utf-8")
+        return 1
+    if reason:  # no WebView2 or no pywebview on this computer, or CROSSARM_CLASSIC=1: the Tk window
+        from crossarm.gui import launch
+
+        launch(paths, note=f"Classic window: {reason.rstrip('.')}.")
     return 0
 
 
 def _run_command_line(args: list[str]) -> int:
     from crossarm.cli import main as cli_main
 
-    _close_splash()  # no window will replace it (crossarm.gui is not imported: no Tk needed)
+    close_splash()  # no window will replace it
     _attach_console()
     try:
         return cli_main(args)
@@ -100,14 +111,6 @@ def _attach_parent_console() -> bool:
 
     attach_parent_process = -1
     return bool(ctypes.windll.kernel32.AttachConsole(attach_parent_process))
-
-
-def _close_splash() -> None:
-    try:
-        import pyi_splash  # type: ignore[import-not-found]
-    except ImportError:
-        return
-    pyi_splash.close()
 
 
 if __name__ == "__main__":

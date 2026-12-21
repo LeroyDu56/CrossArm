@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "BUSL-1.1"
 authors = [{ name = "Enzo LEROY" }]
 license-files = ["LICENSE"]
-dependencies = []  # runtime: standard library only, on purpose
+dependencies = []  # runtime: standard library only, on purpose (the main window needs the gui extra, Windows only)
 keywords = [
     "ABB", "RAPID", "FANUC", "TP", "LS", "robot program converter", "industrial robot", "robotics",
     "RobotStudio", "ROBOGUIDE", "RobotWare", "offline programming", "robot migration", "teach pendant",
@@ -39,6 +39,7 @@ Changelog = "https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md"
 Issues = "https://github.com/LeroyDu56/CrossArm/issues"
 
 [project.optional-dependencies]
+gui = ["pywebview>=6.2; sys_platform == 'win32'"]  # crossarm-gui: without it, the classic Tk window
 dev = ["pytest>=8", "pytest-xdist", "ruff"]
 
 [project.scripts]
@@ -51,7 +52,7 @@ crossarm-gui = "crossarm.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-crossarm = ["karel/*.kl"]  # the KAREL library (--karel), read with importlib.resources
+crossarm = ["karel/*.kl", "ui/*"]  # the KAREL library (--karel) and the window's page, read with importlib.resources
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

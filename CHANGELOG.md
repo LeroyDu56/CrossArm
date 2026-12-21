@@ -7,6 +7,9 @@ Dates are release dates; downloads are on the [releases page](https://github.com
 
 ## Unreleased
 
+- New desktop window: one next step at a time, inputs on the left, the result in three tabs, at any window size;
+  files and folders can be dropped on it. The classic window still opens where the WebView2 of Windows is missing, or
+  with `CROSSARM_CLASSIC=1`.
 - Docs: the design notes name every command and the HTML report; the user guide shows `convert --routine`.
 
 ## 1.17.0 — 2026-12-21
