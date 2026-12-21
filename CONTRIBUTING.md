@@ -87,14 +87,18 @@ a RobotStudio add-in serving HTTP on 127.0.0.1:58080 is there); without it they 
 
 ```
 src/crossarm/
-  cli.py                 crossarm parse / stats / convert / diagnose / anonymize / diff
+  cli.py                 crossarm parse / stats / convert / diagnose / anonymize / diff / kit / fleet
   pack.py, compare.py    the commissioning pack (convert --pack) and the comparison of two conversions (diff)
+  kit.py, kit_use.py     the kit of a standard library (kit), its use by a cell (convert --kit)
+  fleet.py               the cells of a line converted with one kit, and the fleet report (fleet)
   app.py, gui.py         desktop application (Tkinter) and CrossArm.exe entry point
   summary.py             what the window says, in plain words (tested without a display)
   backup.py, pipeline.py backup / zip / files detection, conversion per task, output folder
   geometry.py            quaternion <-> matrix <-> W,P,R, Offs, RelTool
   rapid/                 lexer, parser, AST, EIO.cfg reader, JSON/pseudo-code output
   convert/               data evaluation, confdata -> CONFIG, speeds and zones, RAPID -> TP, report
+                         (system_calls.py: the system-module routines the programs call; data_by_name.py:
+                         GetDataVal / SetDataVal of one name)
   fanuc/                 TP program model, .LS writer and lossless parser, numbers used on a controller
   karel/                 CrossArm's own KAREL programs (.kl), written with --karel
   licence.py             licence file check (evaluation copy without one)

@@ -96,8 +96,8 @@ And the [report](tests/fixtures/fanuc/pick_and_place/crossarm_report.md) that go
 - **The points are the ABB's, to be touched up.** The path stays within 10 mm of the ABB's (measured: within
   4 mm); the FANUC robot is not where the ABB was, so every point is re-taught at commissioning.
 - **Measured, not assumed:** every form of instruction CrossArm writes was read back from a FANUC controller
-  in ROBOGUIDE, and its 51 controller probes on ROBOGUIDE and RobotStudio give what was measured (all run again
-  for 1.15.0), and the programs of its test corpus load in full and run on a FANUC controller
+  in ROBOGUIDE, and its 52 controller probes on ROBOGUIDE and RobotStudio give what was measured (51 run again
+  for 1.15.0, the new one for 1.17.0), and the programs of its test corpus load in full and run on a FANUC controller
   ([validation](docs/validation.md)).
 - **Check on your robot model:** reachability and posture in ROBOGUIDE; speeds and zones are measured for the
   M-20iD, R-2000iC and R-1000iA series ([speeds and zones](docs/guide.md#speeds-and-zones)).
@@ -109,6 +109,7 @@ Each in the [user guide](docs/guide.md):
 [converting again without losing the touch-ups](docs/guide.md#converting-again-keeping-the-touch-ups)
 (`--keep-taught`) · [what a second conversion changes](docs/guide.md#comparing-two-conversions-crossarm-diff)
 (`crossarm diff OLD NEW`) · [a pack for the USB stick](docs/guide.md#commissioning-pack---pack) (`--pack`) ·
+[a fleet of cells sharing one standard library](docs/fleet.md) (`kit`, `convert --kit`, `fleet`) ·
 [programs you provide](docs/guide.md#programs-you-provide) for routines TP cannot write ·
 [KAREL programs](docs/guide.md#karel-programs---karel) for what TP cannot compute (`--karel`) ·
 [frames calibrated at run time](docs/guide.md#frames-and-points-the-programs-compute) ·
@@ -174,9 +175,11 @@ More questions (robtargets and `CONFIG`, numbering, supported versions, other br
 ## Documentation
 
 - [User guide](docs/guide.md): [quick start](docs/guide.md#quick-start),
-  [upgrading to 1.16](docs/guide.md#upgrading-to-116), then the reference: inputs and outputs, the full conversion table, the report, numbering and the
+  [upgrading to 1.17](docs/guide.md#upgrading-to-117), then the reference: inputs and outputs, the full conversion table, the report, numbering and the
   mapping file, programs you provide, converting again, KAREL, calibration, the tool on the flange, speeds
   and zones, FAQ and roadmap.
+- [Migrating a fleet of cells](docs/fleet.md): one standard library converted once, the cells of a line
+  converted with it, a fleet report in counts.
 - [How it was validated](docs/validation.md): a [one-page summary](docs/validation.md#summary), then every
   probe and measurement.
 - [FANUC `.LS` format status](docs/fanuc_ls_format.md) and [design notes](docs/design.md).
@@ -196,7 +199,7 @@ CrossArm is published under the [Business Source License 1.1](LICENSE).
   by step (on quote, per company, valid for one year from its issue date, renewable):
   [from evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence) and
   [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md); contact: **enzoleroy56@gmail.com**.
-- Each released version becomes Apache 2.0 four years after it is published (v1.16.1 on 2030-12-21; every
+- Each released version becomes Apache 2.0 four years after it is published (v1.17.0 on 2030-12-21; every
   date in [LICENSING.md](LICENSING.md)). Versions published before 1.0.0 keep the licence they were published
   under. Third-party components bundled in `CrossArm.exe`: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

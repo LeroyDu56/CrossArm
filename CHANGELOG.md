@@ -3,7 +3,22 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
-## Unreleased
+## 1.17.0 — 2026-12-21
+
+A standard library shared by several cells, converted once: `crossarm kit`, `convert --kit` and `crossarm fleet`
+([Migrating a fleet of cells](docs/fleet.md)), and four conversions that library code often needs. The test corpus
+stays at 87 %, 93 % and 91 %, and 89 % for the calibration modules as they stood until 1.13 (88 % before: one more
+routine converts); the edge-case modules added since 1.14 are counted apart (63 %; 79 % all together); public
+open-source programs, about 65 %. The library module and the line of three cells written for the kit and the fleet
+report are counted apart. 52 controller probes: one new (`reltoolrun`), run on ROBOGUIDE, and the one on RobotStudio
+extended to `ufmec`.
+
+**Upgrading:** no mapping key is removed or redefined; `point_registers` gains entries for pose parameters, so a
+backup converted without a mapping file may get other position register numbers (a mapping file given back gives the
+same ones). A work object's `ufmec` is no longer read when its `ufprog` is TRUE; `GetDataVal` then `SetDataVal` of one
+name changes only the fields set in between; `RelTool()` displaced at run time is a `Tool_Offset,PR[m]` move.
+`kit`, `--kit` and `fleet` are additions. The diagnostic stays schema 4. Details:
+[upgrading to 1.17](docs/guide.md#upgrading-to-117).
 
 - A work object's `ufmec` is no longer read when its `ufprog` is TRUE, as RobotWare does (measured on RobotStudio:
   `""`, the robot's own unit and an unknown name move alike): a robot-held work object naming a unit converts as a
@@ -29,7 +44,7 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   a conflict is said, the cell never renumbered), and each routine whose RAPID is the kit's and which converts into
   the kit's program is written as the kit's file (completed by hand or not), its TODO the kit's. A routine that
   differs from the kit, or converts otherwise in the cell, is said and converted with the cell.
-- A routine of the cell the library calls (each cell writes its own, `CellCycleDone` say) is called by name in the
+- A routine of the cell the library calls (each cell writes its own, in its own way) is called by name in the
   kit's programs and listed in `crossarm_kit.json` (`cell_routines`), never written into the kit nor left TODO; a
   cell converted with `--kit` that does not declare it is told, and that call stays TODO.
 - New command `crossarm fleet BACKUP BACKUP...`: the cells of one line converted at once with one kit (`--kit`, or

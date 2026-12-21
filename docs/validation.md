@@ -29,7 +29,7 @@ touched up on the robot at commissioning anyway.
 | Programs of the test corpus (three RobotWare backups and the calibration modules), loaded on a FANUC controller and read back, with and without `--karel` | 228 of 228, and 247 of 247 with the KAREL programs: none refused, none changed, every `CALL` finding its program |
 | The same programs run on a FANUC controller the way a cell starts them | every stop left is the cell's (I/O it lacks, points out of this robot's reach), none the programs' |
 | Forms of instruction CrossArm writes, read back from the controller | 234, stored as written |
-| Controller probes, all run again for 1.15.0 | 51 of 51 give what was measured |
+| Controller probes (51 run again for 1.15.0, the new one for 1.17.0) | 52 of 52 give what was measured |
 | Flange pose, RobotStudio against ROBOGUIDE | within 0.004 mm and 0.001° |
 | Path through corners, approaches, retracts, reversals, zigzags | within 4 mm of the ABB's |
 
@@ -50,7 +50,7 @@ it give, for each, how it was measured and the tool that measures it again.
 | Every program converted from the test corpus (three RobotWare backups, calibration modules), loaded on a FANUC controller (R-1000iA/80F, V10.10), read back and its `CALL`s checked, without and with `--karel` ([how](#10-every-program-of-the-test-corpus-loaded)) | 228 of 228; 247 of 247 with the KAREL programs: none refused, none changed by the controller, no `CALL` without its program |
 | The same programs run on the controller the way a cell starts them (reduced speed, `SETUP_FRAMES`, the main program and the cycles it calls) | the stops left are the cell's: group I/O it lacks, points of larger robots out of its reach, inputs another task sets |
 | Every form of instruction CrossArm writes, read back from the controller | stored as written (234 forms) |
-| The controller probes on ROBOGUIDE (R-1000iA/80F, V10.10) and RobotStudio (IRB 6700, RobotWare 8.1), all run again for 1.15.0 ([which](#11-stored-as-written-and-every-probe-run-again-unattended)) | 51 of 51 give what was measured |
+| The controller probes on ROBOGUIDE (R-1000iA/80F, V10.10) and RobotStudio (IRB 6700, RobotWare 8.1), 51 run again for 1.15.0, the new one for 1.17.0 ([which](#11-stored-as-written-and-every-probe-run-again-unattended)) | 52 of 52 give what was measured |
 | Flange pose, RobotStudio against ROBOGUIDE running the converted program | within 0.004 mm and 0.001° |
 | Arm configuration (`confdata` → `CONFIG`) | the controller's own, on three FANUC robots (two edge cases, listed) |
 | Joint moves, converted, against the ABB | −16 % to +19 % in time |
@@ -157,6 +157,7 @@ it give, for each, how it was measured and the tool that measures it again.
 54. [A tool passed by reference, run](#54-a-tool-passed-by-reference-run)
 55. [FUNCs giving a text, as TP programs, run](#55-funcs-giving-a-text-as-tp-programs-run)
 56. [TPWrite showing a value, run](#56-tpwrite-showing-a-value-run)
+57. [ufmec, RelTool and poses worked out at run time, run](#57-ufmec-reltool-and-poses-worked-out-at-run-time-run)
 
 ## 1. The test corpus
 
@@ -170,13 +171,15 @@ part by part, copied, built by FUNCs), since 1.12 one testing the operating mode
 1.13 modules of loops with computed bounds, module loads, optional arguments, tools built from records and a
 stationary tool with held parts, and since 1.14 modules of motion paused on inputs, cycles ended from TRAPs,
 gauges calibrating the tool they are given, world zones, module loads, FUNCs giving texts and tasks working
-together, and since 1.15 one of operator messages showing values. Without `--karel` and without provided routines, CrossArm converts
-87 %, 93 % and 91 % of the instructions of the three RobotWare backups, and 88 % of the calibration modules
+together, and since 1.15 one of operator messages showing values, and since 1.17 a module of library routines (counted apart, with the
+figures of the calibration modules that predate it) and a line of three cells sharing one standard library, for
+the kit and the fleet report (counted apart, not in these figures). Without `--karel` and without provided routines, CrossArm converts
+87 %, 93 % and 91 % of the instructions of the three RobotWare backups, and 89 % of the calibration modules
 as they stood until 1.13. The edge-case modules added in 1.14 (world zones, motion paused on inputs, cycles ended
 from TRAPs, tasks working together: forms TP has none for without `--karel`, or at all, and safety that CrossArm
 never counts as converted) and the one of 1.15 are counted apart: 63 % on their own (59 % for those of 1.14).
-Together, 78 %: the figure went down in 1.14 because the test got harder, not because less is converted (the
-modules of 1.13 still give 88 %). It is checked on the controllers
+Together, 79 %: the figure went down in 1.14 because the test got harder, not because less is converted (the
+modules of 1.13 still give 89 %). It is checked on the controllers
 themselves: RobotStudio loads every RAPID task, every reference resolved (the World Zones
 instructions aside, an option the virtual controller lacks); the three FANUC backups are what three
 ROBOGUIDE controllers (R-2000iC/190S, ARC Mate 120iD, R-1000iA/80F) hold once their programs are
@@ -373,6 +376,13 @@ same controller (R-1000iA/80F, V10.10), on 2026-12-18: the pack of the assembly 
 packs of the calibration modules 98 of 98 without `--karel` and 113 of 113 with it (5 KAREL programs and 108
 programs), with no refusal, no program changed by the controller and no `CALL` left without its program.
 
+**A kit and the cells of a line, loaded (1.17).** On the same controller, on 2026-12-21, the kit of a synthetic line
+of three cells sharing one standard library ([migrating a fleet of cells](fleet.md)) loaded 22 of 22 programs
+without `--karel` and 23 of 23 with it, and each cell converted with that kit (`convert --kit`) loaded in full: 22
+of 22, 21 of 21 and 23 of 23 programs, 24 of 24 with `--karel` for the third (its three routines that differ from
+the kit's converted with the cell). No refusal, no program changed by the controller, no `CALL` left without its
+program.
+
 **Run the way a cell starts them (1.15).** [tools/run_all.py](../tools/run_all.py) then runs a conversion: a 30 %
 speed override, a joint move home, `SETUP_FRAMES`, the registers the report asks to set, then the main program or
 another entry program, with its arguments. A `WAIT` on digital inputs is answered by simulating the inputs, as the
@@ -463,7 +473,8 @@ the results are read from the virtual controller's `HOME:` folder:
 | tool passed by reference | the flange 0.000 mm from RAPID with two tools; bools and optional points as RAPID ([section 54](#54-a-tool-passed-by-reference-run)) |
 | FUNCs giving a text | 6 texts as RAPID works them out ([section 55](#55-funcs-giving-a-text-as-tp-programs-run)) |
 | `TPWrite` showing a value (`--karel`) | 25 lines as RAPID writes them ([section 56](#56-tpwrite-showing-a-value-run)) |
-| ABB probe modules (RobotStudio) | the 16 modules write what RobotStudio measured before, number for number |
+| `RelTool()` displaced or turned at run time, pose parameters | 34 moves within 0.001 mm and 0.000° of the same moves written out ([section 57](#57-ufmec-reltool-and-poses-worked-out-at-run-time-run)) |
+| ABB probe modules (RobotStudio) | the 17 modules write what RobotStudio measured before, number for number; `ufmec` with `ufprog` TRUE: the same moves whatever the name ([section 57](#57-ufmec-reltool-and-poses-worked-out-at-run-time-run)) |
 
 For 1.10.0, on 2026-10-12, every probe was run again, in groups of under ten minutes: the 39 on ROBOGUIDE
 (R-1000iA/80F, V10.10, with the KAREL option), two of them new (FUNCs of the backup as TP programs, errors the
@@ -483,7 +494,10 @@ measured. For 1.15.0, on 2026-12-18, every probe was run again, in groups of und
 program called from the robot's web server, and the ABB probe modules on RobotStudio. Each gave what was measured.
 The probes that sample the robot as it moves read it about every 20 to 35 ms that way (2.5 ms through the COM
 interface), and every 50 to 100 ms where reading back to back slowed the virtual controller's own clock: their
-tolerances were left as they were, and they passed within them.
+tolerances were left as they were, and they passed within them. For 1.17.0, on 2026-12-21, the new probe (`RelTool()`
+displaced at run time, pose parameters) and those whose forms it uses (Remote TCP, frames written part by part, FUNCs
+copied into their calls, optional arguments, points) were run on the R-1000iA/80F, and the ABB probe modules on
+RobotStudio with the module added for `ufmec`. Each gave what was measured.
 
 ## 12. Speeds and zones, measured on both robots
 
@@ -1505,3 +1519,31 @@ ROBOGUIDE (R-1000iA/80F, V10.10, with the KAREL option) and reads the line `CA_T
 | `\Bool` from a flag and from a comparison, `\Pos` from a position register, a text register, `ValToStr`, a line given in three `CALL`s | as RAPID |
 | what the pendant shows, looked at once on ROBOGUIDE's virtual pendant | the USER screen brought up from another screen, 40 characters of a line, the last 9 lines, `MESSAGE` lines among them |
 | a negative constant as a `CALL` argument | refused at load (ASBN-092): CrossArm works it out in a register first |
+
+## 57. ufmec, RelTool and poses worked out at run time, run
+
+**`ufmec` with `ufprog` TRUE.** RAPID's work object data name a mechanical unit (`ufmec`) only for a moving work
+object (`ufprog` FALSE). [tools/make_ufmec_probe.py](../tools/make_ufmec_probe.py) has RobotStudio (IRB 6700,
+RobotWare 8.1) move in fixed work objects and in work objects the robot holds (with a stationary tool), each named
+with `ufmec` `""`, the robot's own unit and an unknown name, and read the flange and `CRobT`:
+
+| Check | RobotStudio |
+|---|---|
+| `ufprog` TRUE, `ufmec` `""`, `"ROB_1"`, `"NOSUCH"`: a fixed work object, a held one | the same flange and the same `CRobT` for the three names, within 0.01 mm of the poses worked out by hand |
+| `ufprog` FALSE (measured by hand: each stops the task), `ufmec` `""`, then `"ROB_1"` | execution errors 41450 (a unit not active or unknown) and 41563 (the unit is the task's own robot) |
+
+CrossArm therefore does not read `ufmec` when `ufprog` is TRUE.
+
+**`RelTool()` displaced at run time, pose parameters.** A `RelTool()` of a point known at conversion time displaced
+by values known at run time only is written `PR[m]=P[k]`, the displacement and turns in the components of `PR[m]`,
+then `L P[k] ... Tool_Offset,PR[m]`; a pose parameter is passed as six components in a position register of its own
+([user guide](guide.md#upgrading-to-117)). [tools/make_reltool_run_probe.py](../tools/make_reltool_run_probe.py)
+converts a module making 34 moves twice, once with `RelTool()` and the displacements worked out at run time (a `FOR`
+counter, data a routine sets, a negation; a turn about `\Rz`, `\Rx` or `\Ry` alone by such a value, -105 to 210
+degrees; turns known now; in `J` and `L` moves; a routine given a pose, present or absent), once with the numbers
+written in the moves, and compares, move by move, the flange pose each makes on ROBOGUIDE (R-1000iA/80F, V10.10):
+
+| Check | ROBOGUIDE |
+|---|---|
+| 34 moves, `Tool_Offset,PR[m]` against the same moves written out | within 0.001 mm and 0.000° |
+| a pose given, then absent (the work object keeps it), loaded into the user frame; `pose.trans.z` read as `PR[k,3]` | the same poses |

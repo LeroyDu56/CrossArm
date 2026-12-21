@@ -8,7 +8,9 @@ reference below it is there to look things up, not to read in one go. What Cross
 - [Quick start](#quick-start)
 - [Your first cell in one day](first_cell.md): the whole way, from the ABB backup to the
   programs run in ROBOGUIDE, step by step
+- [Migrating a fleet of cells](fleet.md): one standard library converted once, taken by every cell that uses it
 - [What to expect](#what-to-expect)
+- [Upgrading to 1.17](#upgrading-to-117)
 - [Upgrading to 1.16](#upgrading-to-116)
 - [Upgrading to 1.15](#upgrading-to-115)
 - [Upgrading to 1.14](#upgrading-to-114)
@@ -20,6 +22,9 @@ reference below it is there to look things up, not to read in one go. What Cross
 - [Input: what CrossArm reads](#input-what-crossarm-reads)
 - [The window](#the-window)
 - [Command line](#command-line):
+  [commissioning pack](#commissioning-pack---pack),
+  [comparing two conversions](#comparing-two-conversions-crossarm-diff),
+  [a fleet of cells](#a-fleet-of-cells-kit-convert---kit-fleet),
   [binary .TP programs](#binary-tp-programs),
   [converting again, keeping the touch-ups](#converting-again-keeping-the-touch-ups),
   [KAREL programs](#karel-programs---karel)
@@ -109,6 +114,37 @@ Measured, it stays within 4 mm.
   ([speeds and zones](#speeds-and-zones)).
 
 How each figure was measured: [validation.md](validation.md).
+
+## Upgrading to 1.17
+
+A mapping file written by an earlier version is read as before (no key is removed or redefined; `point_registers`
+gains entries), and the command line keeps its options. These changes make a program converted again with 1.17
+differ:
+
+- **A work object's `ufmec` is not read when its `ufprog` is TRUE**, as RobotWare does (measured on RobotStudio: an
+  empty name, the robot's own unit and an unknown name move alike). A work object the robot holds that names a unit
+  converts as a Remote TCP move with a stationary tool instead of stopping at a TODO, and a fixed one that names a
+  unit is no longer taken for a moving one. *What to do:* nothing; read the report's J624 action if it appears.
+- **`GetDataVal` then `SetDataVal` of the same name** (a loop over the tools setting their load, for example)
+  changes only the fields set in between: the other fields of every tool stay known, so the frames computed from them
+  are no longer left TODO.
+- **`RelTool()` of a point known at conversion time, displaced or turned about one axis by a value known at run
+  time only** (a `FOR` counter, a `VAR num`, `\Rz:=nAngle`) is written `PR[m]=P[k]`, the displacement and the turn in
+  `PR[m]`'s components, then `L P[k] ... Tool_Offset,PR[m]`. Turns about more than one axis at run time stay TODO.
+  Measured on ROBOGUIDE: the flange within 0.001 mm and 0.000 degree of RAPID's, turns of -105 to 210 degrees
+  ([validation](validation.md#57-ufmec-reltool-and-poses-worked-out-at-run-time-run)).
+- **A pose parameter, optional or not, is passed in a position register of its own**, as a point is, and a work
+  object's `oframe` set from one is loaded into its user frame (a rotated one by `CA_POSEMULT` with `--karel`). A
+  routine that changes its pose parameter is still left out. The register is a `point_registers` entry
+  (`ROUTINE.NAME`). *What to do:* position registers a backup used without a mapping file may be numbered
+  differently; a mapping file given back gives the same numbers, so give back the one of the first conversion
+  (`crossarm diff` lists what moved).
+- **A tool a FUNC builds from a base tool whose load changes at run time** says why it is not known (the TODO showed
+  an internal value).
+
+New, nothing to do for what you have: **[`crossarm kit`, `convert --kit` and `crossarm fleet`](fleet.md)** convert a
+standard library shared by several cells once, take it for each cell with the same numbers, and count the fleet.
+`crossarm_summary.json` gains a `"kit"` key when a kit is used. The diagnostic stays schema 4.
 
 ## Upgrading to 1.16
 
@@ -353,6 +389,9 @@ crossarm convert new_backup.zip --keep-taught robot/ --keep-taught crossarm_old/
 crossarm convert path/to/backup.zip --karel                            # what TP cannot compute, in KAREL
 crossarm convert path/to/backup.zip --pack                             # + a PACK folder for the USB stick
 crossarm diff crossarm_old crossarm_new                                # two conversions, program by program
+crossarm kit path/to/backup.zip -o kit                                 # a standard library converted once
+crossarm convert path/to/backup.zip --kit kit                          # a cell taking it from the kit
+crossarm fleet cell_a.zip cell_b.zip cell_c.zip -o line                # a whole line, with a fleet report
 crossarm-gui                                                           # the desktop window
 crossarm parse   tests/fixtures/rapid/pick_and_place.mod              # RAPID AST as a readable listing
 crossarm stats   backup/RAPID                                          # parser coverage report
@@ -362,10 +401,12 @@ crossarm anonymize path/to/backup.zip                                  # anonymi
 
 `CrossArm.exe` takes the same commands without opening its window: `CrossArm.exe convert <backup> [options]`,
 `CrossArm.exe parse ...`, `CrossArm.exe stats ...`, `CrossArm.exe diagnose ...`, `CrossArm.exe anonymize ...`,
-`CrossArm.exe diff ...`, `CrossArm.exe --help`, `CrossArm.exe --version`, with the
+`CrossArm.exe diff ...`, `CrossArm.exe kit ...`, `CrossArm.exe fleet ...`, `CrossArm.exe --help`, `CrossArm.exe --version`, with the
 same output and exit codes (0; 1 when a RAPID file has syntax errors; 2 for a usage error or an input that cannot
 be read; 3 for a CrossArm internal error, its details saved in `crossarm_error.txt`: please send that file;
-`diff` gives 0 for two identical conversions, 1 for different ones, 2 for a folder that is not a CrossArm output).
+`diff` gives 0 for two identical conversions, 1 for different ones, 2 for a folder that is not a CrossArm output;
+`fleet` gives 0 when every cell was converted, 1 when a backup was not or a RAPID file has syntax errors, 2 for a
+usage error or a kit or mapping file that cannot be read, 3 for an internal error).
 Without arguments,
 or given files dropped on its icon, it opens the window. A `.bat` script waits for it and reads its exit code
 (`%ERRORLEVEL%`); at a cmd prompt use `start /wait CrossArm.exe convert ...`, and in PowerShell
@@ -429,6 +470,25 @@ identical, 1 when different, 2 for a usage error or a folder that is not a Cross
 lists its first 30 lines; `--all` lists every change. The report's "Since the previous conversion"
 ([summaries and comparison](#summaries-and-comparison-with-the-previous-conversion)) gives the same programs
 changed when converting again.
+
+### A fleet of cells (kit, convert --kit, fleet)
+
+Cells that share one standard library (the integrator's or the plant's system modules: frame calibration, messages,
+loads, errors) convert the library once instead of once per cell:
+
+- `crossarm kit BACKUP [-o KIT] [--kit-module NAME] [--map FILE] [--eio FILE] [--karel] [--task TASK]` converts the
+  library of a backup (its system modules, plus the modules named with `--kit-module`; a module that moves to the
+  cell's points is refused) into a kit folder: the programs written, those to complete by hand, and
+  `crossarm_kit.json` with a fingerprint of each RAPID routine and the numbering of the library's data;
+- `crossarm convert BACKUP --kit KIT` gives the library's data the kit's numbers (the cell's `--map` file keeps
+  priority, a conflict is said), takes the kit's program for each routine whose RAPID and conversion are the kit's,
+  and says and converts with the cell every one that differs;
+- `crossarm fleet BACKUP BACKUP... [-o FOLDER] [--kit KIT | --kit-from BACKUP] [--kit-module NAME] [--map CELL=FILE]
+  [--karel] [--task TASK]` makes the kit once (or takes `--kit`), converts each cell with it into its own folder and
+  writes `fleet_report.html` / `.md` and `crossarm_fleet.json`: counts only, per cell and per cause.
+
+The whole page, with the rules (what goes in a kit, what the fingerprint ignores, the numbers' priority, what is said
+when a routine differs) and an example: [Migrating a fleet of cells](fleet.md).
 
 ### Binary .TP programs
 
@@ -664,7 +724,7 @@ and a few ABB-specific instructions. The full table:
 
 **Reported as TODO**:
 - routines with other parameters (a frame used other than to move with or in a MoveAbsJ, a tool passed
-  by reference the routine changes other than in its tframe, an optional pose, tool, speed or zone, a record used whole, a speed or zone used in a `MoveC` or other than to move with), a
+  by reference the routine changes other than in its tframe, a pose the routine changes, an optional tool, speed or zone, a record used whole, a speed or zone used in a `MoveC` or other than to move with), a
   string argument only known at run time, a VAR array no program sets indexed at run time, an array of a
   routine the routine changes, arrays of bools, strings and points the programs change, a
   point parameter passed on with `RelTool()` (TP has no pose product), `FUNC` whose body does not
@@ -1020,7 +1080,7 @@ A mapping file can also be written from scratch, with only the keys you care abo
   logical value. `SetAO aoGlueFlow,4.5` with 409.5 is `AO[1]=1843`. The generated file lists each
   analog output with `null`: until a number replaces it, `SetAO` on that signal stays TODO.
 - `payloads` gives the payload schedule of a tool holding a part (`GripLoad`), as `tool+load`.
-- `point_registers` gives the position register each point parameter is passed in, as
+- `point_registers` gives the position register each point or pose parameter is passed in, as
   `Routine.parameter`; `CROSSARM.POINT` is the one a routine offsets its point in (`Offs()`).
 - `point_arrays` and `number_arrays` give the first of the consecutive position registers, or
   numeric registers, an array indexed at run time is kept in; `flag_arrays` the first of the
@@ -1256,6 +1316,18 @@ the `.LS` format as FANUC controllers and current ROBOGUIDE versions export it. 
 were measured against an IRB 6700 on an M-20iD/25, an R-2000iC/190S and an R-1000iA/80F; other
 models should be checked in ROBOGUIDE.
 
+### What changes when I upgrade to 1.17?
+A `ufmec` is ignored when `ufprog` is TRUE, `GetDataVal` then `SetDataVal` of one name changes only the fields
+set in between, `RelTool()` of a known point displaced or turned about one axis at run time is an `L P[k] ...
+Tool_Offset,PR[m]`, and pose parameters are passed in a position register (so position registers may be numbered
+differently without a mapping file). `crossarm kit`, `convert --kit` and `crossarm fleet` are new. Mapping files and
+the command line keep working. What to do: [upgrading to 1.17](#upgrading-to-117).
+
+### I have twenty cells with the same library: do I convert it twenty times?
+No: convert the library once with `crossarm kit`, complete its TODO once, and convert the cells with `--kit` (or the
+whole line with `crossarm fleet`). Each cell takes the kit's programs and numbers for the routines whose RAPID is the
+kit's, and says which routines differ. [Migrating a fleet of cells](fleet.md).
+
 ### What changes when I upgrade to 1.16?
 No conversion changed. `convert --pack` writes a commissioning pack, `crossarm diff` compares two conversions,
 `convert` prints each task's verdict, and `--keep-taught` no longer takes a task folder or a pack given on its own
@@ -1312,7 +1384,7 @@ open-source programs, about 65 %. What is left gives the order of the next steps
 
 1. Values only known at run time, and the conditions on them: what is left of them is spread over
    many forms, each found in few programs.
-2. Calls whose arguments TP cannot take (an optional pose or tool, a tool the routine changes other than in its
+2. Calls whose arguments TP cannot take (an optional tool, a tool the routine changes other than in its
    tframe, a work object the routine changes).
 3. Error handlers (`ERROR`, `RETRY`, `RAISE`) for the errors of the instructions the program calls (those
    it raises itself are converted since 1.10).
@@ -1333,7 +1405,9 @@ cycles ended from a `TRAP` (with `--karel`), waits for the robot to stand still,
 tool to set, FUNCs giving a text, and the path from a not ready conversion to a workable one. Done in 1.15: every program
 of the test corpus loaded in full and run on a FANUC controller in ROBOGUIDE, and `TPWrite` showing a value
 (known at conversion time, or at run time with `--karel`). Done in 1.16: a commissioning pack for the USB stick,
-`crossarm diff` between two conversions, and [a first cell in one day](first_cell.md). Sockets are
+`crossarm diff` between two conversions, and [a first cell in one day](first_cell.md). Done in 1.17: a standard
+library shared by several cells converted once (`crossarm kit`, `convert --kit`) and a line of cells converted
+at once with a report in counts (`crossarm fleet`, [fleet](fleet.md)). Sockets are
 not planned: a routine using them can be replaced by a program the integrator writes
 (`external_routines`). Further out: other brands behind the same program model (KUKA KRL, Yaskawa INFORM).
 

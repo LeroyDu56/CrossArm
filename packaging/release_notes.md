@@ -1,25 +1,25 @@
-## CrossArm 1.16.1
+## CrossArm 1.17.0
 
 CrossArm converts ABB robot programs written in RAPID into FANUC TP programs (`.LS`), with a report of
 everything left to review before commissioning.
 
-**1.16.1:** documentation only, the programs written are the same as 1.16.0: the commercial licence page says
-what the licensing page says (per company, valid for one year from its issue date, renewable, price on quote),
-and the README shows the 1.16 window.
+**What 1.17 changes:** a standard library shared by several cells is converted once.
 
-**What 1.16 changes:** from the converted programs to a cell running. No conversion changed.
-
-- **Commissioning pack:** `convert --pack` (the **Commissioning pack** box of the window) writes a `PACK` folder to
-  copy to a USB stick: the programs in the order the robot loads them, with a one-page `README.txt` (verdict,
-  robot options needed, what to set before running) and the commissioning checklist as a page of its own.
-- **`crossarm diff OLD NEW`:** two conversions compared program by program (programs added, removed and changed,
-  numbers renumbered, points moved), and listed in the report when converting again.
-- **[Your first cell in one day](https://github.com/LeroyDu56/CrossArm/blob/main/docs/first_cell.md):** a
-  step-by-step guide from the ABB backup to the programs run in ROBOGUIDE; `convert` now prints each task's verdict.
-- **Licence:** [from the evaluation copy to a commercial licence](https://github.com/LeroyDu56/CrossArm/blob/main/LICENSING.md#from-evaluation-to-a-commercial-licence)
-  on one page: price on quote, one licence per company, valid for one year from its issue date, renewable.
-- No mapping key added, removed or redefined; `--keep-taught` no longer takes a task folder or a pack given on its
-  own for the robot's programs.
+- **`crossarm kit BACKUP`:** converts the standard library of a backup (its system modules, plus modules named
+  with `--kit-module`) once, every routine of it, into a kit folder: the programs written, those to complete by
+  hand once, and a fingerprint of each RAPID routine with the numbering of the library's data.
+- **`convert --kit KIT`:** a cell takes the kit's numbers and, for each routine whose RAPID is the kit's, the kit's
+  program; a routine that differs is named and converted with the cell. The cell's own mapping file keeps priority.
+- **`crossarm fleet BACKUP BACKUP...`:** the cells of a line converted at once with one kit, and a fleet report in
+  counts: per cell, the library's routines the same as the kit's and those that differ, the programs taken from the
+  kit, how much of the cell's own code is converted, the TODO left by cause. See
+  [Migrating a fleet of cells](https://github.com/LeroyDu56/CrossArm/blob/main/docs/fleet.md).
+- **Four conversions:** a work object's `ufmec` is ignored when `ufprog` is TRUE (a robot-held one then converts
+  as Remote TCP); `GetDataVal` then `SetDataVal` of one name changes only the fields set in between; `RelTool()`
+  of a known point displaced or turned about one axis at run time is an `L P[k] ... Tool_Offset,PR[m]` move; pose
+  parameters are passed in a position register (position registers may be numbered differently without a mapping
+  file).
+- No mapping key removed or redefined; the diagnostic stays schema 4.
 
 Full list: [CHANGELOG](https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md).
 

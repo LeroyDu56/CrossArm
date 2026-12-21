@@ -316,5 +316,7 @@ The steps are the same; these are the differences that matter.
   (here: the interrupts left TODO, the error log lines).
 - The blocking causes the report names, solved on the FANUC side.
 - The points touched up on the real robot, the cycle time measured, the safety validated.
+- The other cells of the line, when they share the library of this one: convert the library once and the cells with
+  it ([migrating a fleet of cells](fleet.md)).
 - Anything CrossArm got wrong: a [diagnostic report](guide.md#diagnostic-report-and-anonymized-copy), counts only,
   helps us convert more next time.
