@@ -804,6 +804,14 @@ def main() -> int:
     # --summary: one short line per probe; what the probes print and the full verdicts go to local/logs/probe_all.log
     grouped = [probe for group in GROUPS.values() for probe in group]
     assert sorted(grouped) == sorted(probes), "every probe in exactly one group"
+    # an option misspelled or asked for help must not run every probe on the cells
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__ or "python tools/probe_all.py [--summary] [--no-preflight] [--groups] [--bg TAG] [probe|group ...]")
+        return 0
+    unknown = [a for a in sys.argv[1:] if a.startswith("-") and a not in ("--summary", "--groups", "--no-preflight", "--bg")]
+    if unknown:
+        print(f"probe_all: unknown option {' '.join(unknown)} (nothing run); --help for the usage", file=sys.stderr)
+        return 2
     if "--groups" in sys.argv:
         for group, times in GROUPS.items():
             print(f"{group:12s} {sum(times.values()) / 60:4.1f} min  {' '.join(times)}")
