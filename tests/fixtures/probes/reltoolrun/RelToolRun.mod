@@ -12,10 +12,14 @@ MODULE RelToolRun
     CONST pose peDown:=[[0,0,5],[1,0,0,0]];
     VAR num nDepth:=0;
     VAR num nSide:=0;
+    VAR num nTilt:=0;
+    VAR num nTurn:=0;
 
     PROC RtSet()
         nDepth:=12;
         nSide:=-7;
+        nTilt:=-35;
+        nTurn:=-100;
     ENDPROC
 
     PROC RtWith(PERS tooldata tWith,num nAt)
@@ -38,6 +42,16 @@ MODULE RelToolRun
             MoveL RelTool(pA,nSide,i*10,-nDepth\Rz:=25),v200,fine,tProbe\WObj:=wProbe;
             MoveJ RelTool(pB,0,-i*5,nDepth-30\Rx:=6\Ry:=-4\Rz:=10),v1000,fine,tProbe\WObj:=wProbe;
         ENDFOR
+        FOR i FROM 1 TO 3 DO
+            MoveJ RelTool(pB,nSide,0,-20\Rx:=i*nTilt),v1000,fine,tProbe\WObj:=wProbe;
+            MoveL RelTool(pB,nSide,i*5,-20\Rx:=i*nTilt),v200,fine,tProbe\WObj:=wProbe;
+            MoveJ RelTool(pA,0,0,-15\Ry:=-nTurn),v1000,fine,tProbe\WObj:=wProbe;
+            MoveL RelTool(pA,i*5,0,-15\Ry:=-nTurn),v200,fine,tProbe\WObj:=wProbe;
+            MoveJ RelTool(pA,0,0,-nDepth\Rz:=i*70),v1000,fine,tProbe\WObj:=wProbe;
+            MoveL RelTool(pA,0,i*5,-nDepth\Rz:=i*70),v200,fine,tProbe\WObj:=wProbe;
+        ENDFOR
+        MoveJ RelTool(pB,0,0,-10\Rz:=nTurn),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pB,0,-5,-10\Rz:=nTurn),v200,fine,tProbe\WObj:=wProbe;
         RtWith tProbe,8;
         RtShift;
         RtShift\Shift:=peShift;
@@ -55,6 +69,26 @@ MODULE RelToolRun
         MoveL RelTool(pA,3*15,0,-20-(12)),v200,fine,tProbe\WObj:=wProbe;
         MoveL RelTool(pA,(-7),3*10,-(12)\Rz:=25),v200,fine,tProbe\WObj:=wProbe;
         MoveJ RelTool(pB,0,-3*5,(12)-30\Rx:=6\Ry:=-4\Rz:=10),v1000,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pB,(-7),0,-20\Rx:=1*(-35)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pB,(-7),1*5,-20\Rx:=1*(-35)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-15\Ry:=-(-100)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,1*5,0,-15\Ry:=-(-100)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-(12)\Rz:=1*70),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,0,1*5,-(12)\Rz:=1*70),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pB,(-7),0,-20\Rx:=2*(-35)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pB,(-7),2*5,-20\Rx:=2*(-35)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-15\Ry:=-(-100)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,2*5,0,-15\Ry:=-(-100)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-(12)\Rz:=2*70),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,0,2*5,-(12)\Rz:=2*70),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pB,(-7),0,-20\Rx:=3*(-35)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pB,(-7),3*5,-20\Rx:=3*(-35)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-15\Ry:=-(-100)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,3*5,0,-15\Ry:=-(-100)),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pA,0,0,-(12)\Rz:=3*70),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pA,0,3*5,-(12)\Rz:=3*70),v200,fine,tProbe\WObj:=wProbe;
+        MoveJ RelTool(pB,0,0,-10\Rz:=(-100)),v1000,fine,tProbe\WObj:=wProbe;
+        MoveL RelTool(pB,0,-5,-10\Rz:=(-100)),v200,fine,tProbe\WObj:=wProbe;
         MoveL RelTool(pOwn,8,0,-10),v200,fine,tProbe\WObj:=wProbe;
         MoveL pOwn,v200,fine,tProbe\WObj:=wPlain;
         MoveL pOwn,v200,fine,tProbe\WObj:=wShifted;

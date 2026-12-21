@@ -22,8 +22,8 @@ probe, everything else in local/logs/probe_all.log):
     compute      frames and points the programs compute, worked out by CrossArm: the flanges RobotStudio computes
     select       TEST/CASE converted to SELECT: the totals RobotStudio computes
     points       routines given their points (Offs, RelTool), arrays of points: the poses of the moves written out
-    reltoolrun   RelTool() of a point known now displaced at run time (P[k] Tool_Offset,PR[m]): the poses of the
-                 moves written out
+    reltoolrun   RelTool() of a point known now displaced, or turned about one axis, at run time (P[k]
+                 Tool_Offset,PR[m]): the poses of the moves written out
     arrays       arrays of numbers indexed at run time: the totals RobotStudio computes
     interrupts   ISignalDO, IPers, ISleep/IWatch/IDelete as condition monitors: the TRAP calls RAPID makes
     params       records passed as their components, nums passed by reference, Incr/Add: the totals RobotStudio computes
@@ -758,7 +758,7 @@ def _run(folder: str, program: str, zero: list[int], check: Callable[[], str] | 
 # Probes run together in less than 10 minutes: (seconds each took on ROBOGUIDE V10.10, R-1000iA/80F).
 GROUPS: dict[str, dict[str, float]] = {
     "motion": {"pose": 85, "pin": 79, "banks": 86, "compute": 54, "points": 54, "pallet": 32, "waitrob": 40,
-               "reltoolrun": 40},
+               "reltoolrun": 96},
     "data": {"negative": 8, "args": 15, "conditions": 11, "waits": 18, "setup": 16, "select": 13, "arrays": 13,
              "interrupts": 27, "params": 14, "records": 70, "strings": 15, "arraywrite": 13, "flags": 12,
              "flagarrays": 13, "pointref": 22, "joints": 20, "condgate": 63,

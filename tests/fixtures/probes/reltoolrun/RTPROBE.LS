@@ -38,7 +38,7 @@ CONTROL_CODE	= 00000000 00000000;
   17:J P[8] 10% FINE    ;
   18:  R[90]=1    ;
   19:  CALL RELRUN    ;
-  20:  R[90]=21    ;
+  20:  R[90]=51    ;
   21:  CALL RELDIRECT    ;
 /POS
 P[1]{

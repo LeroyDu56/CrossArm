@@ -2970,7 +2970,9 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         PR[m] is a copy of the point with its six components set: a component of a register never set is
         refused, and one holding joints would set axes. `known(point)`: the P[k] (or PR) of a point known now in
         the move's frames, copied into PR[m] (PR[m]=P[k]: the point's own values, nothing read from the robot);
-        without it, such a point is not taken. None for anything else: RelTool() known whole at conversion time is worked out then."""
+        without it, such a point is not taken. A turn about one axis alone may be known at run time only (W, P or
+        R set from it); turns about more than one axis are then left TODO. None for anything else: RelTool() known
+        whole at conversion time is worked out then."""
         if not (isinstance(expr, n.FuncCall) and expr.name.upper() == "RELTOOL"):
             return None
         positional = [a.value for a in expr.args if a.name is None]
@@ -2980,21 +2982,37 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         source = self.point_source(positional[0])  # type: ignore[arg-type]
         if source is None and (known is None or self._offset_base(expr, positional[0]) is None):  # type: ignore[arg-type]
             return None
-        try:
-            turns = {axis: self.c.evaluator.constant_number(value) for axis, value in options.items() if value}
-        except Unresolvable as exc:
+        turns: dict[str, float] = {}
+        later: dict[str, tuple[n.Expr, Unresolvable]] = {}  # the turns only known at run time
+        for axis, value in options.items():
+            if value is None:
+                continue
+            try:
+                turns[axis] = self.c.evaluator.constant_number(value)
+            except Unresolvable as exc:
+                later[axis] = (value, exc)
+        if later and (len(later) > 1 or any(turns.values())):
+            exc = next(iter(later.values()))[1]
             raise Untranslatable(f"RelTool rotation only known at run time ({exc}): TP cannot compute the W, P, R"
-                                 " it makes", Blocker.RUNTIME_POSITION) from exc  # fmt: skip
-        # RAPID turns about the tool's own axes, x then y then z: R.Rx.Ry.Rz (geometry.Pose.rel_tool)
+                                 " of turns about more than one axis", Blocker.RUNTIME_POSITION) from exc  # fmt: skip
+        # RAPID turns about the tool's own axes, x then y then z: R.Rx.Ry.Rz (geometry.Pose.rel_tool); a turn about
+        # one axis alone is that W, P or R exactly, the two others 0 (reltoolrun probe: angles beyond 90 and 180)
         turned = mat_mul(rot_x(turns.get("RX", 0.0)), mat_mul(rot_y(turns.get("RY", 0.0)), rot_z(turns.get("RZ", 0.0))))
-        wpr = [round(angle, 3) + 0.0 for angle in matrix_to_wpr(turned)]
+        wpr: list[float | tuple[n.Expr, None]] = [round(angle, 3) + 0.0 for angle in matrix_to_wpr(turned)]
+        for axis, (value, _) in later.items():
+            wpr = [0.0, 0.0, 0.0]
+            wpr[("RX", "RY", "RZ").index(axis)] = (value, None)
         register = self.c.point_register("CROSSARM.TOOLOFFSET")
         self.emit(f"{register}={source or known(positional[0])}")  # type: ignore[misc, arg-type]
         for axis, value in enumerate(positional[1:], start=1):  # each worked out just before its line
             step, negated = self.displacement(value)  # type: ignore[arg-type]
             self.emit(f"{register[:-1]},{axis}]={f'{step}*(-1)' if negated else step}")
         for axis, angle in enumerate(wpr, start=4):
-            self.emit(f"{register[:-1]},{axis}]={operand(fmt_number(angle))}")
+            if isinstance(angle, tuple):  # the one turn only known at run time
+                step, negated = self.displacement(angle[0])
+                self.emit(f"{register[:-1]},{axis}]={f'{step}*(-1)' if negated else step}")
+            else:
+                self.emit(f"{register[:-1]},{axis}]={operand(fmt_number(angle))}")
         return positional[0], f"Tool_Offset,{register}"  # type: ignore[return-value]
 
     def displacement(self, value: n.Expr) -> tuple[str, bool]:

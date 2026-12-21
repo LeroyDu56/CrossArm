@@ -13,6 +13,9 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   a routine sets): `PR[m]=P[k]`, its components, then `L P[k] ... Tool_Offset,PR[m]`. Pose parameters, optional or
   not, travel in a position register of their own (as points do), and a work object's oframe set from one is loaded
   into its UFRAME. Both measured on ROBOGUIDE (new probe `reltoolrun`).
+- `RelTool()` turned about one axis alone by a value known at run time only (`\Rz:=nAngle`): that W, P or R set in
+  the `Tool_Offset` register, the two others 0 (measured on ROBOGUIDE, -105 to 210 degrees). Turns about more than
+  one axis at run time stay TODO.
 
 ## 1.16.1 — 2026-12-21
 

@@ -3,9 +3,10 @@
 
 """RelTool() of a point known now displaced by what is only known at run time, and pose parameters, run on ROBOGUIDE.
 
-tools/make_reltool_run_probe.py converts fourteen moves twice: displaced at run time (a FOR counter, module data a
-routine sets, a num the routine is given) as `PR[m]=P[k]`, its six components, `L P[k] ... Tool_Offset,PR[m]`; a work
-object's oframe set from an optional pose parameter, a pose parameter's z read; and written out. results/ holds the
+tools/make_reltool_run_probe.py converts thirty-four moves twice: displaced at run time (a FOR counter, module data
+a routine sets, a num the routine is given) or turned about one axis at run time, as `PR[m]=P[k]`, its six components,
+`L P[k] ... Tool_Offset,PR[m]`; a work object's oframe set from an optional pose parameter, a pose parameter's z read;
+and written out. results/ holds the
 poses ROBOGUIDE recorded after every move.
 """
 
@@ -47,7 +48,7 @@ def test_every_move_goes_where_the_move_written_out_goes():
     assert max(mm for _, mm, _ in rows) <= 0.01 and max(deg for _, _, deg in rows) <= 0.001
 
 
-def test_a_turn_known_at_run_time_only_stays_todo():
+def _turned(turns: str):
     from datetime import datetime
 
     from helpers import parse_module
@@ -55,8 +56,21 @@ def test_a_turn_known_at_run_time_only_stays_todo():
     from crossarm.convert import ConversionConfig, convert
 
     source = ("MODULE M\nCONST robtarget p1:=[[100,0,300],[0,0,1,0],[0,0,0,0],[9E9,9E9,9E9,9E9,9E9,9E9]];\n"
-              "PROC main()\nFOR i FROM 1 TO 3 DO\nMoveL RelTool(p1,0,0,10\\Rz:=i),v100,fine,tool0;\nENDFOR\n"
+              f"PROC main()\nFOR i FROM 1 TO 3 DO\nMoveL RelTool(p1,0,0,10{turns}),v100,fine,tool0;\nENDFOR\n"
               "ENDPROC\nENDMODULE\n")  # fmt: skip
-    result = convert([parse_module(source)], ConversionConfig(timestamp=datetime(2026, 1, 1)), sources={"M": source})
-    (todo,) = [n.message for n in result.notes if n.kind == "TODO"]
-    assert todo.startswith("RelTool rotation only known at run time")
+    return convert([parse_module(source)], ConversionConfig(timestamp=datetime(2026, 1, 1)), sources={"M": source})
+
+
+def test_a_turn_about_one_axis_known_at_run_time_only_is_its_w_p_or_r():
+    for turn, component, others in (("\\Rz:=i", "PR[99,6]=R[1:i]", (4, 5)), ("\\Rx:=-i", "PR[99,4]=R[1:i]*(-1)", (5, 6)),
+                                    ("\\Ry:=i*30\\Rz:=0", "PR[99,5]=R[2:Calc1]", (4, 6))):  # fmt: skip
+        result = _turned(turn)
+        assert not [n for n in result.notes if n.kind == "TODO"], turn
+        out = [line.text for line in result.programs[0].program.lines if hasattr(line, "text")]
+        assert component in out and all(f"PR[99,{k}]=0" in out for k in others), (turn, out)
+
+
+def test_turns_about_more_than_one_axis_known_at_run_time_only_stay_todo():
+    for turns in ("\\Rx:=i\\Rz:=i", "\\Ry:=i\\Rz:=10"):
+        (todo,) = [n.message for n in _turned(turns).notes if n.kind == "TODO"]
+        assert todo.startswith("RelTool rotation only known at run time") and "more than one axis" in todo

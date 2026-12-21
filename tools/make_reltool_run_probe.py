@@ -5,15 +5,18 @@
 time only: the move to the point's P with `Tool_Offset,PR[m]`, PR[m] worked out just before; and of pose parameters,
 passed in a position register of their own.
 
-RelToolRun.mod makes the same fourteen moves twice. PROC RelRun displaces two points with RelTool() by a FOR counter
-and module data a routine sets (nDepth, nSide), with a negation, and with turns known now (\\Rz alone, \\Rx \\Ry \\Rz
-together, in an L and a J move), then calls a routine given its tool and a num, which moves to RelTool() of a
-point of its own by that num. Then RtShift, given an optional pose or not, sets a work object's oframe to it when
+RelToolRun.mod makes the same thirty-four moves twice. PROC RelRun displaces two points with RelTool() by a FOR
+counter and module data a routine sets (nDepth, nSide), with a negation, and with turns known now (\\Rz alone, \\Rx
+\\Ry \\Rz together, in an L and a J move); then turns them about one axis by what is known at run time only (\\Rx,
+\\Ry or \\Rz alone: a FOR counter times a number or module data, negated or not, -105 to 210 degrees, each in a J move
+and in the L move after it, of the same orientation), then calls a routine given its tool and a num, which moves to
+RelTool() of a point of its own by that num. Then RtShift, given an optional pose or not, sets a work object's oframe to it when
 given (`IF Present(Shift) wShift.oframe:=Shift;`) and moves in it: not given, given, not given again (the work object
 keeps it); RtDown, given a pose, moves to Offs() of a point by its z. PROC RelDirect makes the same moves with the
 numbers written in them, in work objects declared with those oframes. CrossArm
 converts the first as `PR[m]=P[k]` (a Cartesian copy of the point: nothing read from the robot),
-each component set, then `L P[k] ... Tool_Offset,PR[m]` (a routine given its frames: the point in a register of
+each component set (a turn known at run time only: its W, P or R, the two others 0), then
+`L P[k] ... Tool_Offset,PR[m]` (a routine given its frames: the point in a register of
 its own, `L PR[j] ... Tool_Offset,PR[m]`); a pose argument as its six components written into the position register
 of the parameter (`PR[k,1]=10` ... `PR[k,6]=10`), Present() reading the argument saying whether it is given, the
 oframe loaded as `PR[F]=PR[k]`, the uframe's x, y, z added, `UFRAME[n]=PR[F]`, and pD.trans.z read as PR[k,3]; the
@@ -50,9 +53,10 @@ PROBE = ROOT / "tests" / "fixtures" / "probes" / "reltoolrun"
 RESULT = PROBE / "results" / "reltoolrunprobe_roboguide.txt"
 PROGRAM = "RTPROBE"
 COUNTER = 90  # R[90]: the PR the next measurement goes in (make_point_probe.measured)
-RUN_PR, DIRECT_PR = 1, 21
-MOVES = 14
+RUN_PR, DIRECT_PR = 1, 51  # PR[49] is make_point_probe.ZERO_PR
+MOVES = 34
 DEPTH, SIDE, AT = 12, -7, 8  # nDepth, nSide (set by RtSet), the num RtWith is given
+TILT, TURN = -35, -100  # nTilt, nTurn (set by RtSet): turns about one axis known at run time only
 
 DOWN = "[0,1,0,0]"
 UFRAME = "[[1080,-120,640],[1,0,0,0]]"  # a translation: the oframe a pose sets is loaded in TP alone
@@ -63,11 +67,24 @@ LOOP = [  # (RAPID move with i, nDepth, nSide) for i = 1..3
     "MoveL RelTool(pA,nSide,i*10,-nDepth\\Rz:=25),v200,fine,tProbe\\WObj:=wProbe;",
     "MoveJ RelTool(pB,0,-i*5,nDepth-30\\Rx:=6\\Ry:=-4\\Rz:=10),v1000,fine,tProbe\\WObj:=wProbe;",
 ]
+TURNS = [  # (RAPID moves turned about one axis by what is known at run time only) for i = 1..3 again; each L move
+    # starts where the J move before it ends, in the same orientation: no wrist turned through along a line
+    "MoveJ RelTool(pB,nSide,0,-20\\Rx:=i*nTilt),v1000,fine,tProbe\\WObj:=wProbe;",  # -35, -70, -105
+    "MoveL RelTool(pB,nSide,i*5,-20\\Rx:=i*nTilt),v200,fine,tProbe\\WObj:=wProbe;",
+    "MoveJ RelTool(pA,0,0,-15\\Ry:=-nTurn),v1000,fine,tProbe\\WObj:=wProbe;",  # 100
+    "MoveL RelTool(pA,i*5,0,-15\\Ry:=-nTurn),v200,fine,tProbe\\WObj:=wProbe;",
+    "MoveJ RelTool(pA,0,0,-nDepth\\Rz:=i*70),v1000,fine,tProbe\\WObj:=wProbe;",  # 70, 140, 210
+    "MoveL RelTool(pA,0,i*5,-nDepth\\Rz:=i*70),v200,fine,tProbe\\WObj:=wProbe;",
+]
+ONCE = [  # (RAPID moves turned by nTurn) once, after them
+    "MoveJ RelTool(pB,0,0,-10\\Rz:=nTurn),v1000,fine,tProbe\\WObj:=wProbe;",  # -100 (Ry -100: beyond A5 here)
+    "MoveL RelTool(pB,0,-5,-10\\Rz:=nTurn),v200,fine,tProbe\\WObj:=wProbe;",
+]
 
 
 def _direct(line: str, i: int) -> str:
     """The move with its numbers written in it."""
-    for name, value in (("nDepth", DEPTH), ("nSide", SIDE)):
+    for name, value in (("nDepth", DEPTH), ("nSide", SIDE), ("nTilt", TILT), ("nTurn", TURN)):
         line = line.replace(name, f"({value})")
     return line.replace("i*", f"{i}*")
 
@@ -87,10 +104,14 @@ MODULE = "\r\n".join([  # one RAPID line per item, CRLF like a controller
     "    CONST pose peDown:=[[0,0,5],[1,0,0,0]];",
     "    VAR num nDepth:=0;",
     "    VAR num nSide:=0;",
+    "    VAR num nTilt:=0;",
+    "    VAR num nTurn:=0;",
     "",
     "    PROC RtSet()",
     f"        nDepth:={DEPTH};",
     f"        nSide:={SIDE};",
+    f"        nTilt:={TILT};",
+    f"        nTurn:={TURN};",
     "    ENDPROC",
     "",
     "    PROC RtWith(PERS tooldata tWith,num nAt)",
@@ -111,6 +132,10 @@ MODULE = "\r\n".join([  # one RAPID line per item, CRLF like a controller
     "        FOR i FROM 1 TO 3 DO",
     *[f"            {line}" for line in LOOP],
     "        ENDFOR",
+    "        FOR i FROM 1 TO 3 DO",
+    *[f"            {line}" for line in TURNS],
+    "        ENDFOR",
+    *[f"        {line}" for line in ONCE],
     f"        RtWith tProbe,{AT};",
     "        RtShift;",
     "        RtShift\\Shift:=peShift;",
@@ -120,6 +145,8 @@ MODULE = "\r\n".join([  # one RAPID line per item, CRLF like a controller
     "",
     "    PROC RelDirect()",
     *[f"        {_direct(line, i)}" for i in (1, 2, 3) for line in LOOP],
+    *[f"        {_direct(line, i)}" for i in (1, 2, 3) for line in TURNS],
+    *[f"        {_direct(line, 1)}" for line in ONCE],
     f"        MoveL RelTool(pOwn,{AT},0,-10),v200,fine,tProbe\\WObj:=wProbe;",
     "        MoveL pOwn,v200,fine,tProbe\\WObj:=wPlain;",
     "        MoveL pOwn,v200,fine,tProbe\\WObj:=wShifted;",

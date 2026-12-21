@@ -21,7 +21,7 @@ CONTROL_CODE	= 00000000 00000000;
 /MN
    1:  !RAPID RelToolRun.RtShift ;
    2:  IF (AR[1]=1) THEN ;
-   3:  !l.26 IF Present(Shift) wShift.of ;
+   3:  !l.30 IF Present(Shift) wShift.of ;
    4:  PR[97]=PR[98]    ;
    5:  PR[97,1]=PR[97,1]+1080    ;
    6:  PR[97,2]=PR[97,2]+(-120)    ;
