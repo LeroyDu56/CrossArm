@@ -15,9 +15,10 @@ With it you receive a licence file, `crossarm.licence`: installed next to
 `CrossArm.exe` or from the window, it replaces the evaluation mark in every
 program CrossArm writes with your licence number and company name.
 
-Terms are agreed case by case, because a one-robot changeover and a
-multi-site migration are not the same job. Scope, duration, support and
-pricing are set in the agreement.
+A licence is per company and valid for one year from its issue date,
+renewable. The price is on quote: scope, support and pricing are agreed
+case by case, because a one-robot changeover and a multi-site migration
+are not the same job.
 
 **Contact:** Enzo LEROY — **enzoleroy56@gmail.com**
 
