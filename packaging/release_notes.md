@@ -1,7 +1,11 @@
-## CrossArm 1.16.0
+## CrossArm 1.16.1
 
 CrossArm converts ABB robot programs written in RAPID into FANUC TP programs (`.LS`), with a report of
 everything left to review before commissioning.
+
+**1.16.1:** documentation only, the programs written are the same as 1.16.0: the commercial licence page says
+what the licensing page says (per company, valid for one year from its issue date, renewable, price on quote),
+and the README shows the 1.16 window.
 
 **What 1.16 changes:** from the converted programs to a cell running. No conversion changed.
 
@@ -13,7 +17,7 @@ everything left to review before commissioning.
 - **[Your first cell in one day](https://github.com/LeroyDu56/CrossArm/blob/main/docs/first_cell.md):** a
   step-by-step guide from the ABB backup to the programs run in ROBOGUIDE; `convert` now prints each task's verdict.
 - **Licence:** [from the evaluation copy to a commercial licence](https://github.com/LeroyDu56/CrossArm/blob/main/LICENSING.md#from-evaluation-to-a-commercial-licence)
-  on one page. The terms themselves are unchanged.
+  on one page: price on quote, one licence per company, valid for one year from its issue date, renewable.
 - No mapping key added, removed or redefined; `--keep-taught` no longer takes a task folder or a pack given on its
   own for the robot's programs.
 

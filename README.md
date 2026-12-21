@@ -196,7 +196,7 @@ CrossArm is published under the [Business Source License 1.1](LICENSE).
   by step (on quote, per company, valid for one year from its issue date, renewable):
   [from evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence) and
   [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md); contact: **enzoleroy56@gmail.com**.
-- Each released version becomes Apache 2.0 four years after it is published (v1.16.0 on 2030-12-21; every
+- Each released version becomes Apache 2.0 four years after it is published (v1.16.1 on 2030-12-21; every
   date in [LICENSING.md](LICENSING.md)). Versions published before 1.0.0 keep the licence they were published
   under. Third-party components bundled in `CrossArm.exe`: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

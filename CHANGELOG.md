@@ -3,7 +3,9 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
-## Unreleased
+## 1.16.1 — 2026-12-21
+
+Documentation only: the programs written are the same as 1.16.0.
 
 - [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md) says what [LICENSING.md](LICENSING.md) says: a licence is per
   company and valid for one year from its issue date, renewable; the price is on quote.
