@@ -10,6 +10,8 @@
     crossarm diagnose BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--eio EIO.cfg] [--fanuc TARGET] [--karel]
     crossarm anonymize BACKUP|FILES [-o FILE.zip] [--seed N] [--keep-geometry] [--scramble-tools]
                        [--write-mapping FILE] [--eio EIO.cfg]
+    crossarm kit BACKUP|FILES [-o KITDIR] [--kit-module NAME ...] [--map mapping.json] [--eio EIO.cfg] [--karel]
+                 [--task TASK]
     crossarm diff OLD NEW [--all]
 
 `stats` parses every RAPID file under the given paths and reports what the V1
@@ -25,7 +27,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
-from crossarm import __version__, anonymize, compare, diagnose, pipeline
+from crossarm import __version__, anonymize, compare, diagnose, kit, pipeline
 from crossarm.convert import ConversionConfig
 from crossarm.fanuc.maketp import TpRequest
 from crossarm.rapid import RAPID_SUFFIXES, parse_file
@@ -170,6 +172,28 @@ def _build_parser() -> argparse.ArgumentParser:
     p_anon.add_argument("--eio", type=Path, help="ABB EIO.cfg giving the signal types, as for convert")
     p_anon.set_defaults(handler=_cmd_anonymize)
 
+    p_kit = sub.add_parser(
+        "kit", help="convert a backup's standard library once (its system modules), for the cells that use it",
+        description="Convert the standard library of a backup on its own, every routine of it, and write a kit "
+                    "folder: the programs written in full (PROGRAMS), those to complete by hand (TO_COMPLETE: the "
+                    "programs with TODO lines, and a skeleton for each routine CrossArm does not write), "
+                    "crossarm_kit.json (each routine with the fingerprint of its RAPID, the numbering of the "
+                    "library's data) and README.txt (what the kit holds and why). The library is the system "
+                    "modules (SYSMOD folder, SYSMODULE attribute); --kit-module adds a module of the program by "
+                    "name, refused when it moves to points the cell declares (cell code).",
+        epilog=EXIT_CODES,
+    )  # fmt: skip
+    p_kit.add_argument("paths", type=Path, nargs="+", help="ABB backup (folder or .zip), or RAPID files/folders")
+    p_kit.add_argument("-o", "--output", type=Path, help="the kit folder (default: crossarm_kit_<name> next to the input)")
+    p_kit.add_argument("--kit-module", action="append", default=[], metavar="NAME",
+                       help="also put this module in the kit (repeatable): a module of the program that is part of "
+                            "the library")  # fmt: skip
+    p_kit.add_argument("--map", type=Path, help="JSON mapping file: the numbers to give the library's data")
+    p_kit.add_argument("--eio", type=Path, help="ABB EIO.cfg giving the signal types, as for convert")
+    p_kit.add_argument("--karel", action="store_true", help="convert as with convert --karel")
+    p_kit.add_argument("--task", help="the task whose library to take, for a backup with several")
+    p_kit.set_defaults(handler=_cmd_kit)
+
     p_diff = sub.add_parser(
         "diff", help="compare two conversions program by program: what changes on the robot",
         description="Compare two CrossArm output folders (or two commissioning packs, PACK): the programs added, "
@@ -304,6 +328,25 @@ def _cmd_anonymize(args: argparse.Namespace) -> int:
     if not args.keep_geometry:
         print(anonymize.LIMIT)
     return 0
+
+
+def _cmd_kit(args: argparse.Namespace) -> int:
+    try:
+        config = ConversionConfig.from_mapping_file(args.map) if args.map else ConversionConfig()
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"CrossArm: invalid mapping file {args.map}: {exc}", file=sys.stderr)
+        return 2
+    if args.karel:
+        config = replace(config, karel=True)
+    try:
+        made = kit.make(args.paths, args.output, args.kit_module, config, args.eio, args.task)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        print(f"CrossArm: {exc}", file=sys.stderr)
+        return 2
+    print(f"{len(made.modules)} modules, {len(made.routines)} routines: {made.count(kit.WRITTEN)} written in full, "
+          f"{made.count(kit.TODO) + made.count(kit.SKELETON)} to complete ({made.result.todo_count} TODO), "
+          f"{made.count(kit.AT_CALLS)} converted where the cells call them. See README.txt in {made.folder}")  # fmt: skip
+    return 1 if made.syntax_errors else 0
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:

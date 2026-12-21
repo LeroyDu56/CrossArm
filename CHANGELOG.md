@@ -18,6 +18,11 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   one axis at run time stay TODO.
 - A tool built by a FUNC from a tool whose load changes at run time says why it is not known (the TODO showed an
   internal value).
+- New command `crossarm kit BACKUP`: converts a backup's standard library (its system modules, plus modules named
+  with `--kit-module`; one moving to the cell's points is refused) once, every routine of it, into a kit folder:
+  the programs written in full, those to complete by hand (TODO lines, a skeleton for each routine not written),
+  and `crossarm_kit.json` with a fingerprint of each RAPID routine (its parsed form: spaces, case, comments and
+  order do not change it) and the numbering of the library's data by `MODULE.name`.
 
 ## 1.16.1 — 2026-12-21
 
