@@ -70,7 +70,7 @@ The whole way, step by step, with what you see and how long it takes:
 
 Without a licence, every program starts with the remark `CrossArm EVALUATION copy`. Free for evaluation and
 other non-production use; production use needs a commercial licence: enzoleroy56@gmail.com
-([LICENSING.md](../LICENSING.md)).
+([how to get one](../LICENSING.md#from-evaluation-to-a-commercial-licence)).
 
 ## What to expect
 
@@ -1211,7 +1211,9 @@ stops the program as in RAPID. What to do: [upgrading to 1.10](#upgrading-to-110
 Free for evaluation and other non-production use: development, testing, teaching and personal
 projects. Production use —
 programs that run on a real robot, conversions delivered to a customer, billed migration work —
-needs a commercial licence: enzoleroy56@gmail.com. See [LICENSING.md](../LICENSING.md).
+needs a commercial licence: enzoleroy56@gmail.com. The price is on quote, per company; a licence is valid for
+one year from its issue date, renewable. The steps, from the evaluation copy to the licence file:
+[from evaluation to a commercial licence](../LICENSING.md#from-evaluation-to-a-commercial-licence).
 
 ### Can it convert FANUC to ABB, or KUKA and Yaskawa programs?
 Not yet. CrossArm is built around a brand-neutral program model, and it can already read FANUC `.LS`

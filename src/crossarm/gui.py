@@ -144,8 +144,9 @@ issue" opens the issue page in your browser, where you attach the two files if y
 Licence
 Free for evaluation, development, teaching and personal use. Production use needs a \
 commercial licence: enzoleroy56@gmail.com. Without one, every program CrossArm writes starts \
-with "CrossArm EVALUATION copy". To install a licence file, click the licence status at the top \
-right of the window.
+with "CrossArm EVALUATION copy". A licence is on quote, per company, valid for one year, renewable: \
+the steps are in LICENSING.md on GitHub. To install a licence file, click the licence status at the \
+top right of the window.
 CrossArm is independent and not affiliated with ABB or FANUC."""
 
 
@@ -1053,7 +1054,10 @@ class App(tk.Tk):
                 f"Licence file: {self.licence.path}" if self.licence.licensed else
                 "CrossArm is free to evaluate, develop with, teach and learn. Using its programs in production —"
                 " on a robot doing real work, or delivered to a customer — needs a commercial licence. Without"
-                " one, every program it writes starts with \"CrossArm EVALUATION copy\"."
+                " one, every program it writes starts with \"CrossArm EVALUATION copy\".\n\n"
+                "To get a licence, write to enzoleroy56@gmail.com with your company, a contact, your country and"
+                " what you plan to convert. It is on quote, per company, valid for one year from its issue date,"
+                " renewable. The steps: LICENSING.md in the CrossArm repository on GitHub."
             )  # fmt: skip
             detail.config(text=text, fg=FAIL if failed else MUTED)
 

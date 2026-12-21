@@ -13,6 +13,23 @@ the licence and it is not a contract.** It records how the Licensor reads the
 licence, so you can decide without having to ask. If this page and `LICENSE`
 ever disagree, `LICENSE` wins.
 
+## From evaluation to a commercial licence
+
+1. **Evaluate.** Everything works without a licence, on your own backups. Every program starts with the remark
+   `CrossArm EVALUATION copy`, and the report says the same at the top.
+2. **Ask.** Write to **enzoleroy56@gmail.com** with your company, a contact, your country and what you plan to
+   convert (roughly how many robots, cells or migration projects: a guide for the quote, not a limit).
+3. **Quote.** The price is **on quote**: it is not published, and it is agreed by e-mail. A licence is **per
+   company**: it covers the company, not one computer.
+4. **Receive and install.** You get `crossarm.licence`. Put it next to `CrossArm.exe`, or click **Evaluation
+   copy** at the top right of the window and choose **Install a licence file...**. From then on the programs
+   and the report carry the licence number and the company name instead of the mark. CrossArm checks the file
+   on your computer; nothing is sent anywhere.
+5. **Renew.** A licence is **valid for one year from its issue date, renewable**; its `Valid until` date is
+   shown in the window. After that date CrossArm is an evaluation copy again (the mark comes back, with the
+   message `licence ... expired on ...`). Programs already written keep what they carry; ask before that date
+   to renew.
+
 ## Free, no licence needed
 
 - Reading the code, building it and running it to see what it does.
@@ -65,8 +82,9 @@ without it after such an edit are still unlicensed.
 
 ## Getting a commercial licence
 
-See [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md), or write to
-**enzoleroy56@gmail.com**.
+The steps are at the top of this page
+([from evaluation to a commercial licence](#from-evaluation-to-a-commercial-licence)); see also
+[LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md), or write to **enzoleroy56@gmail.com**.
 
 If you are not sure which side of the line you are on, ask. A short email is
 cheaper for both of us than a wrong guess.

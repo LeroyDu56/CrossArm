@@ -22,6 +22,10 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   compared program by program: programs added, removed, renamed and changed (lines, TODO, positions), each
   mapping key renumbered with its two values, points moved or renumbered; dates and licence mark ignored; exit
   code 0 identical, 1 different. The report's "Since the previous conversion" now lists the programs changed.
+- [From evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence): the five steps
+  on one page (evaluate, ask, quote, install the licence file, renew), linked from the README, the guide and the
+  window's licence dialog. Price on quote, one licence per company, valid for one year from its issue date,
+  renewable. The licence terms themselves are unchanged.
 
 ## 1.15.0 — 2026-12-18
 

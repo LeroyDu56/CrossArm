@@ -20,7 +20,7 @@ to install, runs offline (or Python 3.11+ on any system, no dependencies).
   starting point for **commissioning**: check it in ROBOGUIDE, touch up the points on the robot.
 - **Licence:** free for evaluation and other non-production use; production use (programs run on a real
   robot, delivered to a customer, billed migration work) needs a commercial licence:
-  **enzoleroy56@gmail.com** ([LICENSING.md](LICENSING.md)).
+  **enzoleroy56@gmail.com** ([how to get one](LICENSING.md#from-evaluation-to-a-commercial-licence)).
 
 [User guide](docs/guide.md) · [Your first cell in one day](docs/first_cell.md) ·
 [How it was validated](docs/validation.md) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
@@ -152,7 +152,9 @@ complete (routines or data from another project). The report gives each `!TODO` 
 
 ### Is CrossArm free?
 Free for evaluation and other non-production use (development, testing, teaching, personal
-projects); production use needs a commercial licence: enzoleroy56@gmail.com ([LICENSING.md](LICENSING.md)).
+projects); production use needs a commercial licence: enzoleroy56@gmail.com. The price is on quote, per
+company, for one year, renewable
+([from evaluation to a licence](LICENSING.md#from-evaluation-to-a-commercial-licence)).
 
 ### Does my backup leave my computer?
 No. CrossArm runs entirely offline and writes its output next to your input.
@@ -188,7 +190,9 @@ CrossArm is published under the [Business Source License 1.1](LICENSE).
   `CrossArm EVALUATION copy`.
 - **Production use requires a commercial licence**: converting programs that run on a real robot, that are
   delivered to a customer, or that are part of billed migration work. Its licence file replaces the mark with
-  the licence number and company name. Where the line falls: [LICENSING.md](LICENSING.md); getting one:
+  the licence number and company name. Where the line falls: [LICENSING.md](LICENSING.md); getting one, step
+  by step (on quote, per company, valid for one year from its issue date, renewable):
+  [from evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence) and
   [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md); contact: **enzoleroy56@gmail.com**.
 - Each released version becomes Apache 2.0 four years after it is published (v1.15.0 on 2030-12-18; every
   date in [LICENSING.md](LICENSING.md)). Versions published before 1.0.0 keep the licence they were published
