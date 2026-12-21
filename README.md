@@ -118,7 +118,7 @@ Something converts wrongly or stays TODO? Two commands describe the problem with
 - **`crossarm anonymize BACKUP`** writes a copy that converts the same, every name and text replaced, the comments removed, the
   positions moved. E-mail it to **enzoleroy56@gmail.com** if you would rather not publish it.
 
-Nothing is sent automatically: CrossArm has no network code. What the files hold: [diagnostic report](docs/diagnostic.md).
+Nothing is sent automatically. What the files hold: [diagnostic report](docs/diagnostic.md).
 
 **The first 10 users who send a diagnostic report (or an anonymized backup) made from a real backup get a free one-year commercial licence, at the author's discretion: one per company, sent by e-mail.**
 
@@ -132,7 +132,8 @@ another project). The report gives each `!TODO` its cause ([details](docs/guide.
 
 ### Does my backup leave my computer?
 
-No. CrossArm runs entirely offline and writes its output next to your input.
+No. CrossArm works offline, contains no network code and writes its output next to your input
+([details](docs/guide.md#does-my-backup-leave-my-computer)).
 
 ### Is CrossArm free?
 
@@ -151,7 +152,7 @@ CrossArm is published under the [Business Source License 1.1](LICENSE).
   name. On quote, per company, valid for one year from its issue date, renewable: **enzoleroy56@gmail.com**
   ([from evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence),
   [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)). Where the line falls: [LICENSING.md](LICENSING.md).
-- **Each released version becomes Apache 2.0 four years after it is published** (v1.17.0 on 2030-12-21; every date in
+- **Each released version becomes Apache 2.0 four years after it is published** (v1.18.0 on 2030-12-21; every date in
   [LICENSING.md](LICENSING.md)). Versions published before 1.0.0 keep the licence they were published under.
 - Third-party components bundled in `CrossArm.exe`: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). To cite CrossArm:
   **Cite this repository** on GitHub ([CITATION.cff](CITATION.cff)).

@@ -10,7 +10,8 @@ giving it away:
 | Use it | first | when the counts are not enough to see the problem |
 | Holds | no name, comment, text, number or path of the backup | none of its names, texts or comments; most numbers are kept, positions are moved |
 
-**Nothing is sent anywhere.** CrossArm has no network code (a test checks that no module it ships imports one). You read the
+**Nothing is sent anywhere.** CrossArm has no network code of its own (a test checks its modules; for the window, see
+[does my backup leave my computer?](guide.md#does-my-backup-leave-my-computer)). You read the
 files and decide whether to send them.
 
 - [Sending them](#sending-a-report-or-an-anonymized-backup)

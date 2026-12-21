@@ -1,6 +1,6 @@
 # CrossArm
 
-> CrossArm converts ABB industrial robot programs written in RAPID into FANUC TP programs (.LS). It reads a complete RobotWare backup (every robot task, EIO.cfg, system modules) or loose .mod/.modx/.sys files and writes one FANUC program per routine, plus an HTML report of everything that still needs a person. Offline; Windows executable or Python 3.11+ with no runtime dependency. Licence: Business Source License 1.1 (free for evaluation and other non-production use). Version 1.17.0.
+> CrossArm converts ABB industrial robot programs written in RAPID into FANUC TP programs (.LS). It reads a complete RobotWare backup (every robot task, EIO.cfg, system modules) or loose .mod/.modx/.sys files and writes one FANUC program per routine, plus an HTML report of everything that still needs a person. Offline; Windows executable or Python 3.11+ with no runtime dependency. Licence: Business Source License 1.1 (free for evaluation and other non-production use). Version 1.18.0.
 
 What to know first:
 

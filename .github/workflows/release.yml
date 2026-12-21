@@ -2,9 +2,12 @@ name: release
 
 # Builds CrossArm.exe from a version tag (git tag v1.0.0 && git push origin v1.0.0)
 # and publishes it, with its SHA-256, as a GitHub release.
+# A push to main that touches how the exe is built builds and checks it too, and publishes nothing.
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [".github/workflows/release.yml", "packaging/**", "pyproject.toml", "src/crossarm/webui.py", "src/crossarm/ui/**"]
 
 permissions:
   contents: write
@@ -60,7 +63,8 @@ jobs:
             Get-Content $o, $e | Write-Host
             return $p.ExitCode
           }
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart('v') } else {
+            python -c "import crossarm; print(crossarm.__version__)" }
           if ((Invoke-CrossArm "--version") -ne 0) { Write-Error "--version failed"; exit 1 }
           if (-not (Select-String -Path "$env:RUNNER_TEMP\cli_stdout.txt" -SimpleMatch "CrossArm $version" -Quiet)) {
             Write-Error "--version does not print CrossArm $version"; exit 1
@@ -78,9 +82,27 @@ jobs:
             Write-Error "anonymize failed"; exit 1
           }
           if (-not (Test-Path "$env:RUNNER_TEMP\anon.zip")) { Write-Error "no anonymized zip"; exit 1 }
+          $mod = "tests\fixtures\rapid\pick_and_place.mod"
+          if ((Invoke-CrossArm "convert", $mod, "--pack", "-o", "$env:RUNNER_TEMP\packed") -ne 0) { Write-Error "convert --pack failed"; exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\packed\PACK\README.txt")) { Write-Error "no PACK folder"; exit 1 }
+          if ((Invoke-CrossArm "diff", $out, "$env:RUNNER_TEMP\packed") -ne 0) { Write-Error "diff of the same conversion is not 0"; exit 1 }
+          if ((Invoke-CrossArm "kit", $mod, "--kit-module", "PickAndPlace", "-o", "$env:RUNNER_TEMP\kit") -ne 0) { Write-Error "kit failed"; exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\kit\crossarm_kit.json")) { Write-Error "no crossarm_kit.json"; exit 1 }
+          if ((Invoke-CrossArm "fleet", $mod, "tests\fixtures\rapid\logic_and_io.mod", "--kit-module", "PickAndPlace", "-o", "$env:RUNNER_TEMP\fleet") -ne 0) { Write-Error "fleet failed"; exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\fleet\fleet_report.html")) { Write-Error "no fleet_report.html"; exit 1 }
           $code = Invoke-CrossArm "convert", "--no-such-option"
           if ($code -ne 2) { Write-Error "usage error exit code $code, not 2"; exit 1 }
           exit 0
+      - name: Smoke test (the window opens)
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $env:CROSSARM_WINDOW_CHECK = "$env:RUNNER_TEMP\window.txt"  # opened unseen: "ok" once its page answers, or why not
+          $p = Start-Process dist/CrossArm.exe -Wait -PassThru
+          $said = if (Test-Path $env:CROSSARM_WINDOW_CHECK) { (Get-Content $env:CROSSARM_WINDOW_CHECK -Raw).Trim() } else { "nothing written" }
+          if ($said -match "WebView2 Runtime is not installed") { Write-Output "::warning::window not checked: $said"; exit 0 }
+          if ($p.ExitCode -ne 0 -or $said -ne "ok") { Write-Error "the window did not open: $said"; exit 1 }
+          Write-Host "window: $said"
       - name: Bundle the Python licence (THIRD_PARTY_LICENSES.md)
         shell: pwsh
         run: |
@@ -94,6 +116,7 @@ jobs:
           # LF, not the CRLF Out-File writes: `sha256sum -c` would read the file name as "CrossArm.exe\r"
           [System.IO.File]::WriteAllText("$PWD/dist/CrossArm.exe.sha256", "$hash  CrossArm.exe`n")
       - name: Publish release
+        if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

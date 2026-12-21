@@ -129,39 +129,45 @@ Everything runs locally: no file leaves the computer.
 
 ## The window
 
-`CrossArm.exe` walks through six steps, and each one says what it found before anything is
-converted:
+The window has two sides. On the left, what you give and the **Convert** button; on the right, the input you selected, then
+the result. Choose the ABB program, press **Convert**: everything else is optional.
 
-1. **ABB program to convert**: a backup folder, a `.zip` or RAPID files. CrossArm reports the robot
-   tasks, the number of modules and whether `EIO.cfg` gave the I/O types.
-2. **FANUC robot it will run on** (optional, recommended): its backup, so the frames, registers, I/O
-   and program names already used on that robot are left alone.
-3. **Your numbering** (optional): a `crossarm_mapping.json` from a previous run, edited with your
-   cell's numbers. For a backup of several tasks, the step names the task the file was written for
-   (`(task T_ROB1)`).
-4. **Binary .TP programs** (optional), for a robot without the ASCII Upload option: the ROBOGUIDE
-   robot folder (`...\Robot_1`) of a robot like yours, or a `robot.ini` made by FANUC Setrobot,
-   checked as soon as it is chosen ([binary .TP programs](#binary-tp-programs)).
-5. **Positions touched up** (optional), the positions touched up on the robot, when converting again a program already
-   commissioned: **Robot programs...** (a folder of the robot's programs, or its backup), **Files or
-   .zip...** (`.LS`, `.TP` or a `.zip`) and **Earlier output...** (the CrossArm output folder those programs
-   were converted into, for its `crossarm_points.json`; a mapping file chosen in step 3 is looked beside
-   too). The step says at once what it found: the programs read, the `.TP` to decode (with the robot of
-   step 4), the points of the earlier conversion. **Clear** empties it
-   ([converting again](#converting-again-keeping-the-touch-ups)).
-6. **KAREL programs** (optional): **Use KAREL programs** converts with `--karel`, for what TP cannot
-   compute ([KAREL programs](#karel-programs---karel)). Without it, the result says how many TODO it would
-   convert.
+**What you give.** Drop files or folders anywhere in the window, or choose them with the buttons. CrossArm says what it
+found before anything is converted.
 
-On a small screen the steps scroll, and **Convert** stays at the bottom. Then **Convert**. The result
-gives the decision of the [analysis](#the-analysis-first) (ready, workable or not ready) under its tiles,
-how many programs are ready as is and what to look at first — anything that would stop the programs
-loading or running comes before where the manual work is — with the touch-ups kept and to redo when step 5
-was used, the KAREL programs to load first when step 6 was, a line comparing with the previous conversion of
-the same backup when there is one, and the report one click away. **Create diagnostic report** (in the same panel, also before converting) writes an
-anonymous report to send, shows it and opens the issue form in your browser on your click
-([diagnostic report](#diagnostic-report-and-anonymized-copy)). **How it works** in the header explains the outputs and the limits
-in plain words. Dropping the backups on the `CrossArm.exe` icon converts them straight away.
+| On the left | What it is for |
+|---|---|
+| **ABB program** (required) | the backup folder, its `.zip`, or RAPID files. You see the robot tasks, the number of modules, and whether `EIO.cfg` gave the I/O types |
+| **FANUC robot** (recommended) | the backup of the robot the programs will run on: its frames, registers, I/O and program names are left alone |
+| **More options → Your numbering** | a `crossarm_mapping.json` from an earlier conversion, edited with your cell's numbers ([the mapping file](mapping_file.md)) |
+| **More options → KAREL programs** | converts what TP cannot compute, for a robot with the KAREL option ([KAREL programs](karel.md)). Left off, the result says how many TODO it would convert |
+| **More options → Binary .TP programs** | for a robot without the ASCII Upload option: the ROBOGUIDE robot folder (`...\Robot_1`) of a robot like yours, or its `robot.ini` ([binary .TP programs](#binary-tp-programs)) |
+| **More options → Positions touched up** | when converting again a program already commissioned: the robot's programs as they are now, and the CrossArm output they came from ([converting again](#converting-again-keeping-the-touch-ups)) |
+| **Commissioning pack** | also writes a `PACK` folder for the USB stick ([commissioning pack](#commissioning-pack---pack)) |
+
+**The result**, in three tabs:
+
+- **Summary**: the decision of the [analysis](#the-analysis-first) (ready, workable or not ready), how much is converted, how
+  many programs are ready as is, and what to do next.
+- **Actions**: everything to do, then what is good to know. If the backup moves the robot through its own routines, you choose
+  here which ones to convert as plain moves.
+- **Files**: every file written, and the diagnostic report.
+
+**Open report** and **Open folder** stay at the top. Change an option and the window reminds you to convert again.
+
+**Other things it does**
+
+- **Create diagnostic report** writes an anonymous report in counts, shows it, and opens the issue form in your browser only when
+  you click ([diagnostic report](#diagnostic-report-and-anonymized-copy)).
+- **Evaluation copy**, at the top right, is where you install a licence file. **How it works** (F1) explains the outputs and the
+  limits.
+- Dropping the backups on the `CrossArm.exe` icon converts them straight away.
+- `Ctrl+O` chooses a backup folder, `Ctrl+Enter` converts.
+- On a narrow window, the left side becomes a strip at the top.
+
+**If an older, plainer window opens**, the computer has no Microsoft Edge WebView2, which Windows 11 and most Windows 10 include.
+It converts exactly the same; **Log** says why it opened. Setting the environment variable `CROSSARM_CLASSIC=1` opens it on
+purpose. When you run CrossArm from Python, `pip install "crossarm[gui]"` adds what the main window needs.
 
 The executable is not code-signed. On first launch, SmartScreen may ask for confirmation
 (**More info → Run anyway**). Each release ships the SHA-256 of the exe, built by GitHub Actions
@@ -583,7 +589,14 @@ R-1000iA/80F; check other models in ROBOGUIDE.
 
 ### Does my backup leave my computer?
 
-No. CrossArm runs entirely offline, reads only the files you give it and writes its output next to them.
+No. CrossArm works offline, contains no network code of its own, reads only the files you give it and writes its output next
+to them.
+
+Its window is drawn by WebView2, the Microsoft browser engine that comes with Windows. The page it shows is inside CrossArm and
+loads nothing from the internet, and CrossArm starts the engine with every host name blocked and its background requests
+turned off: the network log of the engine shows no request. The updates and crash reports of WebView2 itself are managed by
+Windows, outside CrossArm, and were not measured. To do without WebView2: the command line, or the classic window
+([the window](#the-window)).
 
 ### Is CrossArm free?
 

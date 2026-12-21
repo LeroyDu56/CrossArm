@@ -17,6 +17,14 @@ TODO is converted, and what it holds that TP cannot write now shows as TODO of i
 
 The lines of each version: [changelog](../CHANGELOG.md). Its full notes: [changelog, in detail](changelog_details.md).
 
+## Upgrading to 1.18
+
+Nothing changes in the programs, the mapping file or the command line.
+
+- **The window is new** and needs Microsoft Edge WebView2, included in Windows 11 and most Windows 10. Without it the previous
+  window opens.
+- **CrossArm run from Python:** `pip install "crossarm[gui]"` adds the new window. The converter still has no dependency.
+
 ## Upgrading to 1.17
 
 What changes in the programs:

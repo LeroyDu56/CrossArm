@@ -1,25 +1,19 @@
-## CrossArm 1.17.0
+## CrossArm 1.18.0
 
 CrossArm converts ABB robot programs written in RAPID into FANUC TP programs (`.LS`), with a report of
 everything left to review before commissioning.
 
-**What 1.17 changes:** a standard library shared by several cells is converted once.
+**What 1.18 changes:** a new window, and shorter docs. The programs written are the same as 1.17.0.
 
-- **`crossarm kit BACKUP`:** converts the standard library of a backup (its system modules, plus modules named
-  with `--kit-module`) once, every routine of it, into a kit folder: the programs written, those to complete by
-  hand once, and a fingerprint of each RAPID routine with the numbering of the library's data.
-- **`convert --kit KIT`:** a cell takes the kit's numbers and, for each routine whose RAPID is the kit's, the kit's
-  program; a routine that differs is named and converted with the cell. The cell's own mapping file keeps priority.
-- **`crossarm fleet BACKUP BACKUP...`:** the cells of a line converted at once with one kit, and a fleet report in
-  counts: per cell, the library's routines the same as the kit's and those that differ, the programs taken from the
-  kit, how much of the cell's own code is converted, the TODO left by cause. See
-  [Migrating a fleet of cells](https://github.com/LeroyDu56/CrossArm/blob/main/docs/fleet.md).
-- **Four conversions:** a work object's `ufmec` is ignored when `ufprog` is TRUE (a robot-held one then converts
-  as Remote TCP); `GetDataVal` then `SetDataVal` of one name changes only the fields set in between; `RelTool()`
-  of a known point displaced or turned about one axis at run time is an `L P[k] ... Tool_Offset,PR[m]` move; pose
-  parameters are passed in a position register (position registers may be numbered differently without a mapping
-  file).
-- No mapping key removed or redefined; the diagnostic stays schema 4.
+- **A new window.** What you give on the left, the result on the right in three tabs: summary, actions, files. Drop files
+  anywhere in it. It adapts to small and large screens. Everything the previous window did is still there
+  ([the window](https://github.com/LeroyDu56/CrossArm/blob/main/docs/guide.md#the-window)).
+- **It uses Microsoft Edge WebView2**, included in Windows 11 and most Windows 10. Without it, the previous window opens
+  instead. The command line does not need it.
+- **Docs rewritten:** a shorter user guide, one page for
+  [what is converted](https://github.com/LeroyDu56/CrossArm/blob/main/docs/conversion.md), and a changelog in a few lines per
+  version.
+- No mapping key, command or option removed or redefined.
 
 Full list: [CHANGELOG](https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md).
 

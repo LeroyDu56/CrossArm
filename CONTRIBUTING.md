@@ -91,7 +91,11 @@ src/crossarm/
   pack.py, compare.py    the commissioning pack (convert --pack) and the comparison of two conversions (diff)
   kit.py, kit_use.py     the kit of a standard library (kit), its use by a cell (convert --kit)
   fleet.py               the cells of a line converted with one kit, and the fleet report (fleet)
-  app.py, gui.py         desktop application (Tkinter) and CrossArm.exe entry point
+  app.py                 CrossArm.exe entry point: command line or window
+  window_state.py        what the window knows and does, no interface code (tested without a display)
+  webui.py, ui/          the window: a page shown by WebView2 through pywebview (extra `gui`)
+  gui.py                 the classic Tkinter window, where WebView2 is missing
+  desktop.py             what both windows ask of Windows (open a folder, sharp text)
   summary.py             what the window says, in plain words (tested without a display)
   backup.py, pipeline.py backup / zip / files detection, conversion per task, output folder
   geometry.py            quaternion <-> matrix <-> W,P,R, Offs, RelTool

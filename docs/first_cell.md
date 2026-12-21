@@ -51,7 +51,7 @@ You need:
 
 ## 2. Convert
 
-**In the window:** choose the ABB backup and, if you have it, the FANUC backup. Tick **Commissioning pack**, then
+**In the window:** choose the ABB backup and, if you have it, the FANUC backup. Turn on **Commissioning pack**, then
 **Convert**.
 
 **From a prompt**, the same:

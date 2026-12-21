@@ -6,6 +6,21 @@ read the [changelog](../CHANGELOG.md); for what to do when upgrading, [upgrading
 These are notes of their time: a form that stayed TODO in one version may be converted by a later one, and the figures are
 those measured then. What CrossArm converts today is in [what is converted](conversion.md).
 
+## 1.18.0 — 2026-12-21
+
+A new desktop window and rewritten docs. No conversion changed: the test corpus and the public programs convert as with 1.17.0.
+
+- The window is a page shown by pywebview in WebView2 (`window_state.py`, `webui.py`, `ui/`). The page is built into CrossArm,
+  loads nothing, and starts no web server. pywebview is the optional extra `gui`; the converter has no dependency.
+- The Tk window stays as the classic window. It opens when pywebview or WebView2 is missing or does not start (its log says
+  why), or with `CROSSARM_CLASSIC=1`. Internet Explorer's engine is never used.
+- Every function of the previous window is kept. New: files dropped on the window, one file of a list removed, `Ctrl+O`,
+  `Ctrl+Enter`, `F1`.
+- The result separates what asks for something to be done from what only informs.
+- Layout checked in tests at 10 sizes from 700 x 400 to 2560 x 1440 and 3 display scales.
+- `CROSSARM_WINDOW_CHECK=<file>` opens the window unseen and writes whether its page answered; the release checks the exe with it.
+- `anonymize.py`: an unused constant removed. `tools/check.py` shares the tests between processes when pytest-xdist is installed.
+
 ## 1.17.0 — 2026-12-21
 
 A standard library shared by several cells, converted once: `crossarm kit`, `convert --kit` and `crossarm fleet`
