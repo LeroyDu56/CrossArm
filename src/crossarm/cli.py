@@ -6,7 +6,7 @@
     crossarm parse FILE [--format pseudo|json] [-o OUT]
     crossarm stats PATH [PATH ...]
     crossarm convert BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--routine NAME ...] [--fanuc TARGET]
-                     [--tp] [--tp-robot ROBOT] [--keep-taught PATH] [--karel] [--pack]
+                     [--tp] [--tp-robot ROBOT] [--keep-taught PATH] [--karel] [--pack] [--kit KIT]
     crossarm diagnose BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--eio EIO.cfg] [--fanuc TARGET] [--karel]
     crossarm anonymize BACKUP|FILES [-o FILE.zip] [--seed N] [--keep-geometry] [--scramble-tools]
                        [--write-mapping FILE] [--eio EIO.cfg]
@@ -127,6 +127,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="also write the commissioning pack: a PACK folder to copy to a USB stick, the programs in the order "
              "the robot loads them (KAREL programs, SETUP_FRAMES, the programs, the .TP beside them with --tp), with "
              "README.txt (the order, the robot options needed, what to set before running) and CHECKLIST.html",
+    )  # fmt: skip
+    p_conv.add_argument(
+        "--kit", type=Path, metavar="KIT",
+        help="the kit of the cell's standard library (a folder written by crossarm kit, or its crossarm_kit.json): "
+             "its data get the kit's numbers (the --map file keeps priority, a conflict is said), and each routine "
+             "of the library whose RAPID is the kit's and which converts into the kit's program is taken from the "
+             "kit as it is there; a routine that differs is said and converted with the cell",
     )  # fmt: skip
     p_conv.set_defaults(handler=_cmd_convert)
 
@@ -283,7 +290,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         tp = TpRequest(args.tp_robot) if args.tp or args.tp_robot else None
         keep = pipeline.KeepTaught(args.keep_taught, args.map) if args.keep_taught else None
         output = pipeline.run(args.paths, args.output, config, args.routine, args.eio, fanuc=args.fanuc, tp=tp,
-                              keep=keep, pack=args.pack)  # fmt: skip
+                              keep=keep, pack=args.pack, kit=args.kit)  # fmt: skip
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"CrossArm: {exc}", file=sys.stderr)
         return 2

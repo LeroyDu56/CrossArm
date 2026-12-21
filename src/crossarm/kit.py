@@ -43,7 +43,8 @@ import shutil
 import textwrap
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass, replace
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
@@ -51,6 +52,7 @@ from crossarm import __version__
 from crossarm.backup import open_source
 from crossarm.convert import ConversionConfig, ConversionResult, build_mapping, build_report
 from crossarm.convert.arguments import Signature, signature
+from crossarm.convert.blockers import Blocker
 from crossarm.convert.compute import LAYOUTS, Layouts, Written
 from crossarm.convert.html_report import build_html_report
 from crossarm.convert.translate import ControllerScope, remark_lines, tp_program_name
@@ -75,6 +77,7 @@ RAPID = "RAPID"
 SCHEMA_VERSION = 1
 FINGERPRINT = "rapid-ast-1"  # how fingerprint() normalizes: a kit made with another scheme is compared again
 WIDTH = 100  # README.txt: characters a line
+_EPOCH = datetime(2000, 1, 1)  # program_digest(): every program dated the same
 
 SYSTEM = "system module"
 NAMED = "named with --kit-module"
@@ -404,6 +407,7 @@ class KitRoutine:
     causes: dict[str, int] = field(default_factory=dict)  # TODO by cause
     arguments: list[str] = field(default_factory=list)  # 'AR[1] nDist (num)'
     why: str = ""  # a skeleton, a routine converted at its calls, one not written: why
+    digest: str = ""  # program_digest() of its program as CrossArm wrote it (WRITTEN, TODO)
 
     @property
     def key(self) -> str:
@@ -426,6 +430,19 @@ class Kit:
 
     def count(self, status: str) -> int:
         return sum(1 for r in self.routines if r.status == status)
+
+
+def cell_declarations(modules: list[n.Module]) -> list[n.Module]:
+    """The modules of the cell, their declarations only (data, records): the library reads the cell's data (a PERS,
+    a tool the cell declares) without any routine of the cell being converted into the kit."""
+    return [replace(m, body=tuple(item for item in m.body if not isinstance(item, n.Routine))) for m in modules]
+
+
+def program_digest(program: Program) -> str:
+    """The digest of a program as CrossArm wrote it, without its dates (nor the licence mark, added on writing):
+    a cell converting a routine of the kit into the same program can take the kit's file (completed by hand)."""
+    dated = replace(program, attributes=replace(program.attributes, created=_EPOCH, modified=None))
+    return hashlib.sha256(write_ls(dated).encode("ascii", "replace")).hexdigest()
 
 
 def default_folder(paths: list[Path]) -> Path:
@@ -481,21 +498,23 @@ def make(paths: list[Path], output: Path | None = None, named: list[str] | None 
         for item in refused:
             log(f"  {item.name} refused: {item.why}")
         kit_modules = [k.module for k in modules]
+        cell = cell_declarations([p.module for p, _ in parsed if p.module is not None and id(p.module) not in kept])
         shared = ControllerScope.from_config(config)
         # What the cell changes counts: a frame of the library the cell writes is never taken as fixed.
         shared.written = Written.of(p.module for p, _ in parsed if p.module is not None)
-        result, left_out = convert_isolating(kit_modules, config, None, {k.name: k.text for k in modules}, signals,
-                                             {k.name.upper() for k in modules}, shared)  # fmt: skip
+        result, left_out = convert_isolating(kit_modules + cell, config, None, {k.name: k.text for k in modules},
+                                             signals, {k.name.upper() for k in modules}, shared)  # fmt: skip
         for module, why in left_out:
             errors.append(f"module {module} not converted: {why}")
-        kit = _assemble(source.name, chosen_task.name, folder, modules, refused, result, config, signals)
+        kit = _assemble(source.name, chosen_task.name, folder, modules, refused, result, config, signals, cell)
         kit.syntax_errors = errors
         _write(kit, config, licence, log)
         return kit
 
 
 def _assemble(name: str, task: str, folder: Path, modules: list[KitModule], refused: list[Refused],
-              result: ConversionResult, config: ConversionConfig, signals) -> Kit:  # fmt: skip
+              result: ConversionResult, config: ConversionConfig, signals,
+              cell: list[n.Module] = ()) -> Kit:  # fmt: skip
     prints = Fingerprints([k.module for k in modules])
     records = {key: value for key, value in Layouts(k.module for k in modules).layouts.items() if key not in LAYOUTS}
     programs = {(info.module.upper(), info.routine.upper()): info for info in result.programs if info.routine}
@@ -513,6 +532,7 @@ def _assemble(name: str, task: str, folder: Path, modules: list[KitModule], refu
             info = programs.get((module.name.upper(), routine.name.upper()))
             if info is not None:
                 item.program = info.program.name
+                item.digest = program_digest(info.program)
                 notes = [note for note in result.notes if note.kind == "TODO" and note.program == info.program.name]
                 item.todo = [f"line {note.rapid_line}: {note.message}" if note.rapid_line else note.message
                              for note in notes]  # fmt: skip
@@ -537,7 +557,7 @@ def _assemble(name: str, task: str, folder: Path, modules: list[KitModule], refu
             routines.append(item)
     own = {r.program.upper() for r in routines if r.status in (WRITTEN, TODO)}
     helpers = [info.program.name for info in result.programs if info.program.name.upper() not in own]
-    numbering = _numbering(result, config, modules, signals)
+    numbering = _numbering(result, config, modules, signals, cell)
     return Kit(name, task, folder, modules, refused, routines, result, numbering, helpers)
 
 
@@ -558,21 +578,26 @@ def _arguments(layout: Signature) -> list[str]:
     return out
 
 
-def _numbering(result: ConversionResult, config: ConversionConfig, modules: list[KitModule],
-               signals) -> dict[str, list[dict[str, object]]]:  # fmt: skip
+def _numbering(result: ConversionResult, config: ConversionConfig, modules: list[KitModule], signals,
+               cell: list[n.Module] = ()) -> dict[str, list[dict[str, object]]]:  # fmt: skip
     """The numbers of the kit, by the table and key a crossarm_mapping.json names them by, each with the datum of the
-    library it is for (MODULE.name, MODULE.ROUTINE.name) and what it is."""
+    library it is for (MODULE.name, MODULE.ROUTINE.name) and what it is. A datum the cell declares and the library
+    reads is "cell data", with its type: each cell declares it (its module's name is the cell's)."""
     mapping = json.loads(build_mapping(result, config))
     data = {d.name.upper(): (m.name, d.name) for k in modules for m in (k.module,) for d in m.declarations}
+    cell_types = {d.name.upper(): d.type_name for m in cell for d in m.declarations}
     routines = {r.name.upper(): (k.module.name, r.name) for k in modules for r in k.module.routines}
     io = {name.upper() for name in (signals or {})}
     out: dict[str, list[dict[str, object]]] = {}
     for table in _NUMBERED:
         for key, number in (mapping.get(table) or {}).items():
             qualified, kind = _owner(key, data, routines)
+            entry: dict[str, object] = {"key": key, "number": number, "data": qualified, "kind": kind}
             if kind == "outside the kit" and (table in _IO_TABLES or key.upper() in io):
-                kind = "signal"
-            out.setdefault(table, []).append({"key": key, "number": number, "data": qualified, "kind": kind})
+                entry["kind"] = "signal"
+            elif kind == "outside the kit" and key.upper() in cell_types:
+                entry.update(kind="cell data", type=cell_types[key.upper()])
+            out.setdefault(table, []).append(entry)
     for key, program in (mapping.get("programs") or {}).items():
         qualified, kind = _owner(key, data, routines)
         out.setdefault("programs", []).append({"key": key, "name": program, "data": qualified, "kind": kind})
@@ -697,12 +722,22 @@ def manifest(kit: Kit, config: ConversionConfig) -> dict[str, object]:
         "routines": [{"key": r.key, "module": r.module, "name": r.name, "kind": r.kind, "local": r.local,
                       "fingerprint": r.fingerprint, "status": r.status, "program": r.program or None,
                       "file": r.file or None, "arguments": r.arguments, "todo": len(r.todo), "causes": r.causes,
-                      **({"why": r.why} if r.why else {})} for r in kit.routines],
+                      **({"why": r.why} if r.why else {}), **({"digest": r.digest} if r.digest else {})}
+                     for r in kit.routines],
         "helpers": [{"program": name, "file": f"{PROGRAMS}/{name}.LS"} for name in kit.helpers],
         "numbering": kit.numbering,
         "todo": kit.result.todo_count,
         "todo_by_cause": dict(Counter(str(note.category) for note in kit.result.notes if note.kind == "TODO")),
+        "todo_for_capacity": capacity_todo(kit.result),
+        "capacity": [{"resource": c.resource, "used": c.used, "highest": c.highest, "limit": c.limit,
+                      "over": len(c.over)} for c in kit.result.capacity],
     }
+
+
+def capacity_todo(result: ConversionResult) -> int:
+    """The TODO lines only for lack of room (a text or a number the controller has no register left for): the
+    library converted whole, at once, needs more than any one cell, which converts the routines it calls only."""
+    return sum(1 for note in result.notes if note.kind == "TODO" and note.category == Blocker.CAPACITY)
 
 
 def read(folder: Path) -> dict:
@@ -767,6 +802,11 @@ def readme(kit: Kit, licence: LicenceStatus) -> str:
         say(f"{len(kit.helpers)} program(s) CrossArm adds for them: {', '.join(kit.helpers)}.", "  - ", "    ")
     out.append("")
     out.append(f"TO COMPLETE ({TO_COMPLETE}/): {kit.result.todo_count} TODO")
+    room = capacity_todo(kit.result)
+    if room:
+        say(f"Of which {room} only for lack of room on the controller (see CAPACITY): not logic to write. A cell"
+            " converts the routines it calls only, with the room it has: such a routine is converted again in the"
+            " cell, its program here is not taken.", "  ")
     to_complete = [r for r in kit.routines if r.status in (TODO, SKELETON)]
     if not to_complete:
         say("Nothing: every program of the kit is written in full.", "  ")
@@ -783,6 +823,14 @@ def readme(kit: Kit, licence: LicenceStatus) -> str:
         say(f"{table}: {len(entries)}", "  - ")
     say("The cells using this kit get these numbers for the library's data; a cell's own mapping file keeps"
         " priority, and a number it gives otherwise is said, never changed silently.", "  ")
+    out.append("")
+    out.append("CAPACITY (numbers the library uses, converted whole)")
+    for c in kit.result.capacity:
+        limit = f" of {c.limit}" if c.limit is not None else ""
+        full = ", full" if c.limit is not None and c.used >= c.limit else ""
+        say(f"{c.resource}: {c.used}{limit} used{full}" + (f", {len(c.over)} over the limit" if c.over else ""), "  - ")
+    if not kit.result.capacity:
+        say("None.", "  ")
     out.append("")
     out.append("FILES")
     files = [(PROGRAMS + "/", "the programs written in full, and those CrossArm adds"),

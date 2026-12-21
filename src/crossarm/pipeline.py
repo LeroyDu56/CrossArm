@@ -33,6 +33,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from crossarm import compare as program_diff
+from crossarm import kit_use
 from crossarm import pack as commissioning
 from crossarm.backup import Source, TaskSource, open_source
 from crossarm.convert import (
@@ -264,7 +265,8 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
                   tp: tuple[TpRequest, Path] | None = None, keeping: _Keeping | None = None,
                   karel: tuple[KarelRequest, Path] | None = None, mapping_warning: str = "",
                   options: dict[str, object] | None = None, previous: dict | None = None,
-                  previous_programs: "program_diff.Unit | None" = None) -> TaskOutput:  # fmt: skip
+                  previous_programs: "program_diff.Unit | None" = None,
+                  kit: tuple[kit_use.Kit, list[kit_use.Conflict]] | None = None) -> TaskOutput:  # fmt: skip
     out = TaskOutput(task.name, folder)
     parsed, out.syntax_errors = parsed_task
     modules = [p.module for p in parsed if p.module is not None]
@@ -277,6 +279,8 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
     for module, why in left_out:
         result.notes.append(Note("", None, "TODO", f"module {module} not converted: {why}", Blocker.INTERNAL))
         log(f"  {task.name}: module {module} not converted: {why}")
+    # The library's routines the cell converts as its kit did: the kit's programs, its TODO the kit's.
+    kit_used = kit_use.take(result, kit[0], modules, kit[1]) if kit is not None else None
     result.shared_with = other_tasks
     result.safety_options = safety_options(read_system(source.root).options)  # convert.world_zones: DCS reminder
     if mapping_warning:
@@ -314,12 +318,14 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
     summary = run_summary.build_summary(result, config, backup=source.name, task=task.name,
                                         files=run_summary.file_hashes(Path(p.path) for p in parsed),
                                         options=options or {}, licensed=licence.licensed)  # fmt: skip
+    if kit_used is not None:
+        summary["kit"] = kit_use.summary(kit_used)
     result.since = run_summary.compare(previous, summary)
     mapping = build_mapping(result, config, task.name if other_tasks else None)
     if result.since is not None and previous_programs is not None:  # program by program (crossarm diff)
         now = program_diff.Unit(task.name, written_ls, json.loads(mapping), points, summary)
         result.since = replace(result.since, changes=program_diff.compare_units(previous_programs, now))
-    extra = ""  # what this run adds to the report
+    extra = kit_use.report_section(kit_used) if kit_used is not None else ""  # what this run adds to the report
     if out.tp is not None:
         extra += report_section(out.tp, os.path.relpath(tp[1], folder) if tp else "")
     karel_where = os.path.relpath(karel[1], folder) if karel else ""
@@ -358,6 +364,8 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
         + (f", {len(out.syntax_errors)} syntax errors" if out.syntax_errors else "")
         + (f", {fmt_percent(result.coverage.percent)} of {result.coverage.total} instructions converted"
            if result.coverage.total else ""))  # fmt: skip
+    for line in kit_use.log_lines(task.name, kit_used) if kit_used is not None else []:
+        log(line)
     if result.programs:  # the report's verdict, and when not workable the path to it
         path = analysis.path_to_workable(result).text()
         log(f"  {task.name}: {analysis.verdict(result).level}" + (f". {path}" if path else ""))
@@ -417,11 +425,14 @@ def run(
     keep: KeepTaught | None = None,
     karel: KarelRequest | None = None,
     pack: bool = False,
+    kit: Path | None = None,
 ) -> RunOutput:
     """Convert; with `tp`, also write the programs as .TP with FANUC MakeTP (fanuc/maketp.py), in TP/; with `keep`,
     keep the positions touched up on the robot (convert/taught.py). With config.karel, the KAREL programs called are
     written in KAREL/, compiled as `karel` says (default: for the robot of `tp`, else the newest version installed).
-    With `pack`, the commissioning pack is written in PACK/ besides (crossarm.pack): the rest is written the same."""
+    With `pack`, the commissioning pack is written in PACK/ besides (crossarm.pack): the rest is written the same.
+    With `kit` (a kit folder of crossarm kit, or its crossarm_kit.json), the standard library's data are numbered as
+    in the kit and its routines the cell converts as the kit did are taken from it (crossarm.kit_use)."""
     given, lines = list(paths), []
     user_log = log
 
@@ -460,6 +471,7 @@ def run(
                 log(f"  speeds and zones: {how or 'no profile measured on its series, the M-20iD/25 one is used'}")
 
     keeping = _keeping(keep, tp, log) if keep is not None else None
+    library = kit_use.load(kit) if kit is not None else None
 
     with open_source(paths) as source:
         if not any(task.files for task in source.tasks):
@@ -476,16 +488,24 @@ def run(
             log("  modules of the same name in several folders: each folder converted as a task of its own")
         if eio_path:
             log(f"I/O signal types from {eio_path.name} ({len(signals or {})} signals)")
-        # One controller: its registers, flags and I/O are shared by every task converted here.
-        shared = ControllerScope.from_config(config, controller.programs if controller else ())
         names = [task.name for task in source.tasks if task.files]
         if keeping is not None:
             keeping.tasks = len(names)
         parsed = [_parse_task(task) for task in source.tasks]
         # A PERS is shared by the tasks: what one task changes, a frame another computes from is not fixed.
-        shared.written = Written.of(p.module for modules, _ in parsed for p in modules if p.module is not None)
+        changed = Written.of(p.module for modules, _ in parsed for p in modules if p.module is not None)
         # A PERS a task declares without value has the one another task gives it.
-        shared.saved_pers = saved_values(p.module for modules, _ in parsed for p in modules if p.module is not None)
+        saved = saved_values(p.module for modules, _ in parsed for p in modules if p.module is not None)
+        conflicts: list[kit_use.Conflict] = []
+        if library is not None:  # the kit's numbers for the keys this cell uses, under its mapping file
+            used = _used_keys(source, parsed, config, signals, routines, controller, changed, saved)
+            config, conflicts = kit_use.impose(config, library, used)
+            log(f"Kit '{library.name}' ({library.folder}): {len(library.routines)} routines of"
+                f" {len(library.modules)} modules" + (f", {len(conflicts)} numbering conflicts with the mapping file"
+                                                      if conflicts else ""))  # fmt: skip
+        # One controller: its registers, flags and I/O are shared by every task converted here.
+        shared = ControllerScope.from_config(config, controller.programs if controller else ())
+        shared.written, shared.saved_pers = changed, saved
         tasks = []
         if tp is not None:
             log("Binary .TP programs: made by FANUC MakeTP, which loads each program into the robot's virtual "
@@ -511,7 +531,7 @@ def run(
             "provided_routines": len(config.external_routines),
             "move_routines": sum(1 for convert in config.move_routines.values() if convert),
             "keep_taught": keeping is not None, "fanuc": controller is not None, "tp": tp is not None,
-            "eio": eio_path is not None,
+            "eio": eio_path is not None, **({"kit": True} if library is not None else {}),
         }  # fmt: skip
         # The previous conversions' summaries, read before this one writes over them.
         previous: dict[str, tuple[dict | None, program_diff.Unit | None]] = {}
@@ -528,7 +548,8 @@ def run(
             tasks.append(_convert_task(task, parsed_task, task_folder, task_config, signals, routines, source, log,
                                        shared, others, licence, (tp, folder / TP_FOLDER) if tp else None,
                                        keeping, (karel, folder / ktrans.FOLDER) if config.karel and karel else None,
-                                       warning, options, *previous.get(task.name, (None, None))))  # fmt: skip
+                                       warning, options, *previous.get(task.name, (None, None)),
+                                       (library, conflicts) if library is not None else None))  # fmt: skip
         written = None
         if pack:  # a copy of what was written, ordered for the USB stick, with its README and checklist
             parts = [commissioning.TaskPart(t.task, t.result, t.tp, t.karel) for t in tasks if t.result is not None]
@@ -537,6 +558,28 @@ def run(
         # What a user can send when a result looks wrong: stays next to the report.
         (folder / "crossarm_log.txt").write_text(log_text(given, fanuc, lines), encoding="utf-8")
         return RunOutput(source.name, source.kind, folder, tasks, eio_path, controller, licence, config, written)
+
+
+def _used_keys(source: Source, parsed: list[tuple[list[ParseResult], list[str]]], config: ConversionConfig,
+               signals, routines, controller: ControllerUsage | None, changed: Written,
+               saved: dict) -> dict[str, set[str]]:  # fmt: skip
+    """The keys of crossarm_mapping.json this input's conversion uses, by table: the input converted once without
+    the kit, nothing written (kit_use.impose gives the kit's numbers to these only)."""
+    scope = ControllerScope.from_config(config, controller.programs if controller else ())
+    scope.written, scope.saved_pers = changed, saved
+    used: dict[str, set[str]] = {}
+    for task, (parsed_files, _) in zip(source.tasks, parsed, strict=True):
+        modules = [p.module for p in parsed_files if p.module is not None]
+        if not modules:
+            continue
+        program_names = {m.name.upper() for p, m in zip(parsed_files, modules, strict=True)
+                         if Path(p.path) in set(task.program_files)}  # fmt: skip
+        result, _ = convert_isolating(modules, config, routines,
+                                      {m.name: p.text for p, m in zip(parsed_files, modules, strict=True)}, signals,
+                                      program_names if source.kind == "backup" else None, scope)  # fmt: skip
+        for table, keys in kit_use.used_keys(build_mapping(result, config)).items():
+            used.setdefault(table, set()).update(keys)
+    return used
 
 
 def earlier_outputs(folder: Path, base: Path | None) -> list[Path]:

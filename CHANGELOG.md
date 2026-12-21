@@ -22,7 +22,13 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   with `--kit-module`; one moving to the cell's points is refused) once, every routine of it, into a kit folder:
   the programs written in full, those to complete by hand (TODO lines, a skeleton for each routine not written),
   and `crossarm_kit.json` with a fingerprint of each RAPID routine (its parsed form: spaces, case, comments and
-  order do not change it) and the numbering of the library's data by `MODULE.name`.
+  order do not change it) and the numbering of the library's data by `MODULE.name`. It reads the data the cell
+  declares that the library uses ("cell data", never a TODO), and says the room the library takes on the
+  controller (a TODO only for lack of room is counted apart).
+- New option `convert --kit KIT`: the library's data get the kit's numbers (the cell's `--map` file keeps priority:
+  a conflict is said, the cell never renumbered), and each routine whose RAPID is the kit's and which converts into
+  the kit's program is written as the kit's file (completed by hand or not), its TODO the kit's. A routine that
+  differs from the kit, or converts otherwise in the cell, is said and converted with the cell.
 
 ## 1.16.1 — 2026-12-21
 
