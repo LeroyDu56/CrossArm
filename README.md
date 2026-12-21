@@ -22,8 +22,8 @@ to install, runs offline (or Python 3.11+ on any system, no dependencies).
   robot, delivered to a customer, billed migration work) needs a commercial licence:
   **enzoleroy56@gmail.com** ([LICENSING.md](LICENSING.md)).
 
-[User guide](docs/guide.md) · [How it was validated](docs/validation.md) · [FAQ](#faq) ·
-[Changelog](CHANGELOG.md)
+[User guide](docs/guide.md) · [Your first cell in one day](docs/first_cell.md) ·
+[How it was validated](docs/validation.md) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 ## Try it in 2 minutes
 

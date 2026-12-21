@@ -11,6 +11,13 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   set before running) and the commissioning checklist as a page of its own. Without `--pack` nothing changes.
 - `tools/load_all.py` loads a commissioning pack in its README's order; a KAREL program left uncompiled is now
   reported instead of being skipped silently.
+- [Your first cell in one day](docs/first_cell.md): a step-by-step guide from the ABB backup to the programs run
+  in ROBOGUIDE, with what each step shows and how long it takes.
+- `convert` gives each task's verdict (ready, workable, not ready) and, when not workable, the path to workable,
+  as the window does; the commissioning pack is named once.
+- `--keep-taught`: the programs of a task folder of an earlier output of several tasks, or of a commissioning
+  pack, given on their own, are no longer taken for the robot's programs (given before the robot's, their
+  theoretical points hid the touch-ups).
 
 ## 1.15.0 — 2026-12-18
 

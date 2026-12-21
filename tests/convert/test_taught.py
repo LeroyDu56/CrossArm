@@ -182,6 +182,19 @@ def test_a_zip_of_the_robot_programs_is_read(tmp_path):
     assert list(read_robot([archive]).programs) == [PROGRAM]
 
 
+def test_the_programs_of_a_task_folder_or_a_pack_are_never_taken_for_the_robots(tmp_path, robot_folder):
+    # an output of several tasks has its log one level up: its task folder, given alone and first, held theoretical
+    # programs that hid the robot's touched-up ones
+    for folder, mark in (("T_ROB1", POINTS_FILE), ("PACK", "crossarm_pack.json")):
+        earlier = tmp_path / folder
+        (earlier / "sub").mkdir(parents=True)
+        shutil.copy(PROBE / "v1" / POINTS_FILE, earlier / mark)
+        shutil.copy(PROBE / "v1" / f"{PROGRAM}.LS", earlier / "sub" / f"{PROGRAM}.LS")  # theoretical
+        robot = read_robot([earlier, robot_folder], decode=lambda files, request: TpDecoded())
+        assert list(robot.programs) == [PROGRAM]
+        assert robot.programs[PROGRAM].positions == read_ls(ROBOT_LS).positions
+
+
 def test_the_same_point_is_told_within_the_tolerance_and_with_its_configuration():
     a = CartesianPosition(1.0, 2.0, 3.0, 180.0, 0.0, 180.0, "N U T, 0, 0, 0")
     assert same(a, replace(a, x=1.005, w=-180.0, config="N U T,0,0,0"))

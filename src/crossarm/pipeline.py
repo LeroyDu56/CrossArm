@@ -33,7 +33,15 @@ from pathlib import Path
 
 from crossarm import pack as commissioning
 from crossarm.backup import Source, TaskSource, open_source
-from crossarm.convert import ConversionConfig, ConversionResult, build_mapping, build_report, convert, run_summary
+from crossarm.convert import (
+    ConversionConfig,
+    ConversionResult,
+    analysis,
+    build_mapping,
+    build_report,
+    convert,
+    run_summary,
+)
 from crossarm.convert.blockers import Blocker
 from crossarm.convert.compute import Written
 from crossarm.convert.coverage import Coverage, fmt_percent
@@ -341,6 +349,9 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
         + (f", {len(out.syntax_errors)} syntax errors" if out.syntax_errors else "")
         + (f", {fmt_percent(result.coverage.percent)} of {result.coverage.total} instructions converted"
            if result.coverage.total else ""))  # fmt: skip
+    if result.programs:  # the report's verdict, and when not workable the path to it
+        path = analysis.path_to_workable(result).text()
+        log(f"  {task.name}: {analysis.verdict(result).level}" + (f". {path}" if path else ""))
     if out.tp is not None:
         log(f"  {task.name}: {out.tp.summary()}")
     if out.karel is not None:

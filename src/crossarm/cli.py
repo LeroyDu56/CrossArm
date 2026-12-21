@@ -249,8 +249,6 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print(f"CrossArm: {exc}", file=sys.stderr)
         return 2
     print(f"{output.programs} programs, {output.todo} TODO: see crossarm_report.html in each folder")
-    if output.pack is not None:
-        print(f"Commissioning pack: {output.pack} (read its README.txt first)")
     return 1 if any(task.syntax_errors for task in output.tasks) else 0
 
 

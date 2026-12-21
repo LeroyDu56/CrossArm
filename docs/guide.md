@@ -6,6 +6,8 @@ reference below it is there to look things up, not to read in one go. What Cross
 
 **Start here**
 - [Quick start](#quick-start)
+- [Your first cell in one day](first_cell.md): the whole way, from the ABB backup to the
+  programs run in ROBOGUIDE, step by step
 - [What to expect](#what-to-expect)
 - [Upgrading to 1.15](#upgrading-to-115)
 - [Upgrading to 1.14](#upgrading-to-114)
@@ -62,6 +64,9 @@ reference below it is there to look things up, not to read in one go. What Cross
 5. **Next time.** Give back the edited `crossarm_mapping.json` to keep your numbers
    ([the mapping file](#the-mapping-file)), and the robot's programs with `--keep-taught` to keep the
    touch-ups ([converting again](#converting-again-keeping-the-touch-ups)).
+
+The whole way, step by step, with what you see and how long it takes:
+[your first cell in one day](first_cell.md).
 
 Without a licence, every program starts with the remark `CrossArm EVALUATION copy`. Free for evaluation and
 other non-production use; production use needs a commercial licence: enzoleroy56@gmail.com

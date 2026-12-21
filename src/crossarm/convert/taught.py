@@ -37,6 +37,9 @@ from crossarm.geometry import wpr_to_matrix
 
 POINTS_FILE = "crossarm_points.json"
 OUTPUT_MARK = "crossarm_log.txt"  # the folder of a CrossArm output: what is under it is CrossArm's, not the robot's
+# Also CrossArm's: a task folder of an output of several tasks (its points file, the log being one level up) and a
+# commissioning pack (crossarm.pack.MANIFEST), given on their own: their programs are theoretical.
+OUTPUT_MARKS = (OUTPUT_MARK, POINTS_FILE, "crossarm_pack.json")
 FORMAT = 1
 TOLERANCE_MM = 0.01  # values are written with 3 decimals: below this, the same point
 TOLERANCE_DEG = 0.01
@@ -305,13 +308,14 @@ def read_points(path: Path) -> PointsFile:
 
 
 def _output_roots(files: list[Path]) -> set[Path]:
-    return {f.parent for f in files if f.name.lower() == OUTPUT_MARK}
+    return {f.parent for f in files if f.name.lower() in OUTPUT_MARKS}
 
 
 def read_robot(paths: list[Path], tp: TpRequest | None = None, decode=print_tp) -> RobotPrograms:
     """The programs found in the paths (folders, .zip, .LS or .TP files): .LS read, .TP decoded by PrintTP; and the
-    crossarm_points.json of earlier conversions. What lies in a CrossArm output folder (holding crossarm_log.txt:
-    its .LS and its TP folder are theoretical) is not taken for the robot's programs."""
+    crossarm_points.json of earlier conversions. What lies in a CrossArm output folder (holding crossarm_log.txt,
+    or a task folder holding crossarm_points.json, or a pack holding crossarm_pack.json: its .LS and its TP folder
+    are theoretical) is not taken for the robot's programs, whatever the order the paths are given in."""
     robot = RobotPrograms()
     temps: list[Path] = []
     try:
