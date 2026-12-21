@@ -114,6 +114,7 @@ from crossarm.convert.stop_move import IGNORE_PAUSE, StopMoves
 from crossarm.convert.stop_move import INSTRUCTIONS as STOP_MOVE_INSTRUCTIONS
 from crossarm.convert.stop_move import PROGRAM as STOP_MOVE_PROGRAM
 from crossarm.convert.strings import TEXT_PIECE, Strings, same_regardless_of_case
+from crossarm.convert.system_calls import called_from_system
 from crossarm.convert.system_data import SystemData
 from crossarm.convert.tp_numbers import NUMBER_TYPES as _NUMBERS
 from crossarm.convert.tp_numbers import ascii_text, decimal, fmt_number, operand, register_value
@@ -1650,40 +1651,8 @@ class Converter:
         return (info.slot, info.bank) if info.bank is not None and info.slot is not None else (number, None)
 
     def _called_from_system(self, selected: list[tuple[n.Module, n.Routine]]) -> list[tuple[n.Module, n.Routine]]:
-        """Routines of the system modules that the programs call, directly or not: written too, and the TRAP
-        routines they CONNECT to an interrupt.
-
-        System modules are data and utilities, not programs; but a program calling one of their
-        routines needs it on the robot, or its CALL fails when it runs; an interrupt it arms, its TRAP.
-        """
-        by_name = {r.name.upper(): (m, r) for m in reversed(self.modules) for r in m.routines if r.kind == "PROC"}
-        traps = {r.name.upper(): (m, r) for m in reversed(self.modules) for r in m.routines if r.kind == "TRAP"}
-        done = {r.name.upper() for _, r in selected}
-        added: list[tuple[n.Module, n.Routine]] = []
-        todo = [r for _, r in selected]
-        while todo:
-            for stmt in walk_statements(todo.pop().body):
-                if (pair := connected(stmt)) is not None and pair[1].upper() in traps and pair[1].upper() not in done:
-                    done.add(pair[1].upper())
-                    module, routine = traps[pair[1].upper()]
-                    if not self._skip_reason(routine, None):
-                        added.append((module, routine))
-                        todo.append(routine)
-                    continue
-                if not isinstance(stmt, n.ProcCall):
-                    continue
-                key = stmt.name.upper()
-                if key in done or key not in by_name or key in self.move_routines or key in self.externals:
-                    continue  # a move routine's calls are written as its move, not as a CALL; a provided one's,
-                    # as a CALL to the integrator's program
-                done.add(key)
-                module, routine = by_name[key]
-                if self._skip_reason(routine, self.signatures.get(key)):
-                    continue  # its calls stay TODO, with the reason
-                added.append((module, routine))
-                todo.append(routine)
-        self.result.from_system = [f"{m.name}.{r.name}" for m, r in added]
-        return added
+        """Routines of the system modules that the programs call (convert.system_calls)."""
+        return called_from_system(self, selected)
 
     def converts_calls(self, routine: MoveRoutine) -> bool:
         """Whether calls to this move routine are written as its move: mapping file, else only if pure."""
