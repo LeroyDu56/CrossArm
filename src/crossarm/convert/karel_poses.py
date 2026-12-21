@@ -164,8 +164,11 @@ class KarelPoses:
         """PR[k] of a pose, or a point, kept in a register (read: set by then); None for anything else."""
         if (result := self.provided_point(expr)) is not None:  # type: ignore[attr-defined]  # convert.calls
             return result
-        if not isinstance(expr, n.Name) or (key := self.runtime_key(expr.name)) is None \
-                or self.c.runtime_points.get(key) not in (POSE, "robtarget"):  # fmt: skip
+        if not isinstance(expr, n.Name) or (key := self.runtime_key(expr.name)) is None:
+            return None
+        if self.args and self.args.kind(expr.name) == POSE:  # type: ignore[attr-defined]  # in the register its caller sets
+            return self.c.point_register(key)
+        if self.c.runtime_points.get(key) not in (POSE, "robtarget"):
             return None
         self.pose_read(expr, key)
         return self.c.point_register(key)
@@ -302,6 +305,8 @@ class KarelPoses:
         the statement is not one: the caller says why it stays TODO."""
         path = path_of(a.target)
         kind = "UT" if root_type == "tooldata" else "UF"
+        if path and len(path) == 2 and (kind, path[1]) == ("UF", "OFRAME"):
+            return self._oframe_at_run_time(a, path[0], remark)
         if not path or len(path) != 2 or (kind, path[1]) not in _FIELDS:
             return False
         provided = self.provided_point(a.value) is not None  # type: ignore[attr-defined]  # convert.calls
@@ -340,9 +345,65 @@ class KarelPoses:
                          " another posture: check the moves after a calibration", Blocker.RUNTIME_FRAME)  # fmt: skip
         return True
 
+    def _oframe_at_run_time(self, a: n.Assign, key: str, remark: str) -> bool:
+        """A fixed work object's oframe set to a pose kept in a register (a pose parameter: `w.oframe := pShift`), or
+        worked out by KAREL, its uframe known now: UFRAME is uframe x oframe. The uframe the identity: the pose itself;
+        a translation: the pose, its x, y, z added to (`PR[F,i]=PR[F,i]+d`); turned: CA_POSEMULT (--karel). False when
+        the statement is not one."""
+        if (self.pose_function(a.value) is None or not self.c.config.karel) and self.kept_pose_key(a.value) is None:
+            return False
+        if key not in self.c.frames_in_moves["UF"] or self.c.symbols.is_local(key):
+            return False
+        decl = self.c.symbols.get(key)
+        span = a.span
+        root = n.Name(span, decl.name if decl else key)
+        try:
+            holder = self.c.computer.value(n.Component(span, root, "robhold")).value
+            fixed = self.c.computer.value(n.Component(span, root, "ufprog")).value
+            uframe = to_pose(self.c.computer.value(n.Component(span, root, "uframe")).value)
+        except Unresolvable as exc:
+            raise Untranslatable(f"work object {root.name}: oframe set at run time when its other fields are known now"
+                                 f" ({exc})", Blocker.RUNTIME_FRAME) from exc  # fmt: skip
+        if holder or fixed is not True:
+            raise Untranslatable(f"work object {root.name}: robot-held or moving work object computed at run time: not"
+                                 " loaded on the FANUC", Blocker.STATIONARY)  # fmt: skip
+        turned = not _identity([[0, 0, 0], list(uframe.rot)])
+        if turned and not self.c.config.karel:
+            raise Untranslatable(f"work object {root.name}: its uframe is turned: the uframe x oframe UFRAME holds is"
+                                 " worked out by KAREL: convert with --karel", Blocker.RUNTIME_FRAME)  # fmt: skip
+        self.emit(remark)
+        source = self.kept_pose(a.value)
+        if source is None:
+            source = self.c.point_register(FRAME)
+            self.pose_computed(a.value, source, 1)
+        if turned:
+            scratch = self.c.point_register(f"{SCRATCH}1")
+            self.pose_written(n.Component(span, root, "uframe"), scratch)
+            self.emit(karel_call(self.c, "CA_POSEMULT", [scratch, source, self.c.point_register(FRAME)]))
+            source = self.c.point_register(FRAME)
+        elif any(abs(v) > 1e-9 for v in uframe.pos):
+            frame = self.c.point_register(FRAME)
+            if source != frame:
+                self.emit(f"{frame}={source}")
+            for axis, value in enumerate(uframe.pos, 1):
+                if abs(value) > 1e-9:
+                    self.emit(f"{frame[:-1]},{axis}]={frame[:-1]},{axis}]+{operand(fmt_number(round(value, 3) + 0.0))}")
+            source = frame
+        self.frame_numbered("UF", key, span.line)  # type: ignore[attr-defined]  # convert.frame_writes
+        self.emit(f"UFRAME[{{UF:{key}}}]={source}")  # place_frames()
+        self.active_uf = None  # type: ignore[attr-defined]
+        self.frame_loaded("UF", key, span.line, self.measured_point(a.value) is not None, warn=False)  # type: ignore[attr-defined]
+        self.c.warn_once(f"karel-frame|UF|{root.name}", self.name, span.line, f"work object {root.name} computed at run"
+                         " time and loaded where the RAPID sets it: the moves in it go to their points in the new frame,"
+                         " with the configuration (and turns) CrossArm worked out for its saved value. A frame turned far"
+                         " from it may need another configuration: the move then stops (MOTN-017/018) or takes"
+                         " another posture: check the moves after it", Blocker.RUNTIME_FRAME)  # fmt: skip
+        return True
+
     def kept_pose_key(self, expr: n.Expr) -> str | None:
         if isinstance(expr, n.Name) and (key := self.runtime_key(expr.name)) is not None \
-                and self.c.runtime_points.get(key) in (POSE, "robtarget"):  # fmt: skip
+                and (self.c.runtime_points.get(key) in (POSE, "robtarget")
+                     or (self.args and self.args.kind(expr.name) == POSE)):  # type: ignore[attr-defined]  # fmt: skip
             return key
         return None
 

@@ -158,7 +158,7 @@ REAL = _corpus(ROOT / "local" / "real_world")
 @pytest.mark.parametrize("path", SYNTHETIC, ids=lambda p: p.name)
 def test_a_diagnostic_shows_nothing_of_the_local_test_corpus(path, tmp_path):
     found, checked = leaks(path, tmp_path)
-    assert checked > 100
+    assert checked > 50  # the audit looked at something (a source of one module has some 90 values)
     assert not found, found
 
 

@@ -98,7 +98,8 @@ class Frame:
     load: Load | None = None  # tools only: their loaddata
     # PERS the programs change at run time (calibration...), read at the value saved in the backup.
     saved: tuple[str, ...] = ()
-    # Work objects only: moved by a mechanical unit (ufprog FALSE, or a ufmec named), not a fixed user frame.
+    # Work objects only: moved by a mechanical unit (ufprog FALSE), not a fixed user frame. With ufprog TRUE RobotWare
+    # reads no ufmec (tools/make_ufmec_probe.py: "", the robot's own unit and an unknown name move alike).
     moving: bool = False
 
 
@@ -386,10 +387,10 @@ class Evaluator:
             return Frame(_IDENTITY, False, "wobj0")
         data, saved = self._frame_value(expr)
         try:  # [robhold, ufprog, ufmec, uframe, oframe]
-            robhold, ufprog, ufmec, ((ux, uy, uz), uq), ((ox, oy, oz), oq) = data
+            robhold, ufprog, _ufmec, ((ux, uy, uz), uq), ((ox, oy, oz), oq) = data
             uq, oq = unit_quaternion(uq, f"{_short(expr)}.uframe"), unit_quaternion(oq, f"{_short(expr)}.oframe")
             pose = Pose((ux, uy, uz), uq).compose(Pose((ox, oy, oz), oq))  # type: ignore[arg-type]
-            moving = not ufprog or bool(str(ufmec or "").strip())
+            moving = not ufprog
             return Frame(pose, bool(robhold), _short(expr), saved=saved, moving=moving)
         except (TypeError, ValueError) as exc:
             raise Unresolvable(f"malformed wobjdata: {_short(expr)}") from exc

@@ -2238,7 +2238,7 @@ class Converter:
                     frame = tool_on_flange(frame, self.config.tool_pin) if kind == "UT" else frame
                 elif kind == "UF" and frame.robhold:
                     problem = ("robot-held work object: converted only as a remote TCP move, with a stationary tool and"
-                               " a fixed user frame (ufprog TRUE, no ufmec)")
+                               " a fixed user frame (ufprog TRUE)")
                 elif kind == "UT" and not frame.robhold:
                     problem = ("stationary tool (robhold FALSE): converted only as a remote TCP move, with a work object"
                                " the robot holds")
@@ -2865,7 +2865,14 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         motion = "J" if m.kind in (n.MoveKind.J, n.MoveKind.ABSJ) else m.kind.value
         evaluator = self.c.evaluator
         to_point, options = m.to_point, ""
-        if motion in ("J", "L") and m.kind is not n.MoveKind.ABSJ and (offset := self.tool_offset(m.to_point)):
+        def known(base: n.Expr) -> str:  # RelTool() of a point known now: its P (or PR) in the move's frames
+            value = evaluator.robtarget(base)
+            if self.given_frames(m) != (None, None):
+                return self.frame_free(base, value, line)
+            return self.point(base, value, uf, ut, line)
+
+        if motion in ("J", "L") and m.kind is not n.MoveKind.ABSJ and (
+                offset := self.tool_offset(m.to_point, known if remote is None else None)):  # fmt: skip
             to_point, options = offset
         passed = self.passed_point(to_point, "CROSSARM.POINT") if m.kind is not n.MoveKind.ABSJ else self.joints_kept(to_point)
         passed_via = self.passed_point(m.via_point, "CROSSARM.VIA") if m.via_point is not None else None
@@ -2878,7 +2885,7 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         if passed is not None:
             to_value = None
         else:
-            to_value = evaluator.jointtarget(m.to_point) if m.kind is n.MoveKind.ABSJ else evaluator.robtarget(m.to_point)
+            to_value = evaluator.jointtarget(m.to_point) if m.kind is n.MoveKind.ABSJ else evaluator.robtarget(to_point)
         via_value = evaluator.robtarget(m.via_point) if m.via_point is not None and passed_via is None else None
         if remote is not None and m.kind is not n.MoveKind.ABSJ:  # the part seen from the tool; J refuses RTCP
             to_value = remote_point(to_value) if to_value is not None else None  # type: ignore[arg-type]
@@ -2903,7 +2910,7 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
             target = passed or self.frame_free(to_point, to_value, line)  # type: ignore[arg-type]
         else:
             via = passed_via or (self.point(m.via_point, via_value, uf, ut, line) if via_value is not None else None)
-            target = passed or self.point(m.to_point, to_value, uf, ut, line)  # type: ignore[arg-type]
+            target = passed or self.point(to_point, to_value, uf, ut, line)  # type: ignore[arg-type]
         if remote is not None:
             self.remote_written(line)
         for selected, active, kind in ((uf, self.active_uf, "UFRAME"), (ut, self.active_ut, "UTOOL")):
@@ -2955,12 +2962,15 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         self.c.arrays.setdefault(key, (name, (1,), (position,)))
         return f"PR[{{PB:{key}:0}}]"
 
-    def tool_offset(self, expr: n.Expr) -> tuple[n.Expr, str] | None:
-        """RelTool() of a point given at run time (a routine's point parameter, an array element): the point
-        moved to as it is, with `Tool_Offset,PR[m]`, the displacement and rotations in the tool frame, as
-        RelTool makes them (TP frame probe: Tool_Offset composes in the tool frame, rotations included). PR[m]
-        is a copy of the point with its six components set: a component of a register never set is refused.
-        None for anything else: RelTool() of a point known at conversion time is worked out then."""
+    def tool_offset(self, expr: n.Expr, known: Callable[[n.Expr], str] | None = None) -> tuple[n.Expr, str] | None:
+        """RelTool() of a point given at run time (a routine's point parameter, an array element), or of a point
+        known now displaced by what is only known at run time (a FOR counter, a VAR num): the point moved to as it
+        is, with `Tool_Offset,PR[m]`, the displacement and rotations in the tool frame, as RelTool makes them (TP
+        frame probe: Tool_Offset composes in the tool frame, rotations included; reltoolrun probe: P[k] with it).
+        PR[m] is a copy of the point with its six components set: a component of a register never set is
+        refused, and one holding joints would set axes. `known(point)`: the P[k] (or PR) of a point known now in
+        the move's frames, copied into PR[m] (PR[m]=P[k]: the point's own values, nothing read from the robot);
+        without it, such a point is not taken. None for anything else: RelTool() known whole at conversion time is worked out then."""
         if not (isinstance(expr, n.FuncCall) and expr.name.upper() == "RELTOOL"):
             return None
         positional = [a.value for a in expr.args if a.name is None]
@@ -2968,7 +2978,7 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         if len(positional) != 4 or None in positional or not set(options) <= {"RX", "RY", "RZ"}:
             return None
         source = self.point_source(positional[0])  # type: ignore[arg-type]
-        if source is None:
+        if source is None and (known is None or self._offset_base(expr, positional[0]) is None):  # type: ignore[arg-type]
             return None
         try:
             turns = {axis: self.c.evaluator.constant_number(value) for axis, value in options.items() if value}
@@ -2979,7 +2989,7 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         turned = mat_mul(rot_x(turns.get("RX", 0.0)), mat_mul(rot_y(turns.get("RY", 0.0)), rot_z(turns.get("RZ", 0.0))))
         wpr = [round(angle, 3) + 0.0 for angle in matrix_to_wpr(turned)]
         register = self.c.point_register("CROSSARM.TOOLOFFSET")
-        self.emit(f"{register}={source}")
+        self.emit(f"{register}={source or known(positional[0])}")  # type: ignore[misc, arg-type]
         for axis, value in enumerate(positional[1:], start=1):  # each worked out just before its line
             step, negated = self.displacement(value)  # type: ignore[arg-type]
             self.emit(f"{register[:-1]},{axis}]={f'{step}*(-1)' if negated else step}")
@@ -3029,8 +3039,8 @@ class _RoutineTranslator(RuntimePoints, RoutineCalls, KarelPoses, KarelFiles, Fr
         return copy
 
     def _offset_base(self, expr: n.Expr, base: n.Expr | None) -> RobTarget | None:
-        """The point Offs() offsets when it is known now while the offsets are not; None otherwise (all known:
-        worked out whole, as a P)."""
+        """The point Offs() or RelTool() displaces when it is known now while the displacement is not; None
+        otherwise (all known: worked out whole, as a P)."""
         try:
             self.c.evaluator.robtarget(expr)
             return None

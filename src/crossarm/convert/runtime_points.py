@@ -183,9 +183,10 @@ class RuntimePoints:
     def runtime_key(self, name: str) -> str | None:
         """The key of the position register a point worked out at run time is kept in; None for another data. A
         robtarget parameter the routine changes is one, in the register the caller passes it in."""
-        if self.args and self.args.kind(name) == "robtarget" and name.upper() in self.args.points_changed:
+        if self.args and (self.args.kind(name) == "pose" or (self.args.kind(name) == "robtarget"
+                                                             and name.upper() in self.args.points_changed)):  # fmt: skip
             slot = next(s for s in self.args.slots if s.key == name.upper())
-            return f"{self.routine.name}.{slot.name}"  # as the caller names it (point_argument)
+            return f"{self.routine.name}.{slot.name}"  # as the caller names it (point_argument, pose_argument)
         if name.upper() in self.local_names or self.c.symbols.is_local(name):
             key = f"{self.routine.name}.{name}".upper()
         else:
@@ -206,8 +207,8 @@ class RuntimePoints:
     def runtime_axis(self, expr: n.Expr) -> str | None:
         """`PR[k,3]` for `pDepose.trans.z`, pDepose kept in PR[k]; None for anything else."""
         path = path_of(expr) if isinstance(expr, n.Component) else None
-        if path and self.args and self.args.kind(path[0]) == "robtarget":
-            # A robtarget parameter, in the position register its caller passes it in: x, y, z read as PR[k,i]
+        if path and self.args and self.args.kind(path[0]) in ("robtarget", "pose"):
+            # A robtarget or pose parameter, in the position register its caller passes it in: x, y, z read as PR[k,i]
             axis = {("TRANS", "X"): 1, ("TRANS", "Y"): 2, ("TRANS", "Z"): 3}.get(path[1:])
             slot = next((s for s in self.args.slots if s.key == path[0].upper()), None)
             if axis is not None and slot is not None:

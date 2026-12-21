@@ -58,10 +58,11 @@ def test_parameters_map_to_ar_in_order_switches_last():
 
 
 @pytest.mark.parametrize(("params", "reason"), [
-    ("INOUT pose on", "pose parameter on is passed by reference (INOUT): only a num or a point is read back"),
+    ("INOUT orient on", "orient parameter on is passed by reference (INOUT): only a num or a point is read back"),
     ("dnum d", "dnum parameter d"),
     ("\\tooldata t", "optional tooldata parameter t: a tool is passed by its number"),
-    ("\\pose speed", "optional pose parameter speed: a pose is six numbers"),
+    ("\\orient speed", "optional orient parameter speed: an orientation is four numbers"),
+    ("\\INOUT pose shift", "optional pose parameter shift passed by reference (INOUT): a pose does not come back"),
     ("num list{*}", "parameter list is an array"),
     ("INOUT num list{*}", "parameter list is an array"),
     ("\\INOUT num list{*}", "parameter list is an array"),
@@ -70,6 +71,17 @@ def test_parameters_map_to_ar_in_order_switches_last():
 ])  # fmt: skip
 def test_what_tp_cannot_pass_is_said(params, reason):
     assert layout(params).startswith(reason)
+
+
+def test_a_pose_parameter_travels_in_a_position_register_and_a_changed_one_is_refused():
+    sig = layout("num n,pose pBase\\pose Shift")
+    assert [(s.name, s.kind, s.optional) for s in sig.slots] == [
+        ("n", "num", False), ("pBase", "pose", False), ("Shift", "pose", True),
+    ]  # fmt: skip
+    assert [s.name for s in sig.arguments] == ["n", "Present(Shift)"]  # the poses themselves: in registers
+    assert sig.present("Shift") == "AR[2]"
+    routine = parse_module("MODULE M\nPROC p(pose pD)\n  pD.trans.z:=0;\nENDPROC\nENDMODULE").routines[0]
+    assert signature(routine) == "it changes its pose parameter pD: a pose given in a position register does not come back"
 
 
 def test_a_num_parameter_the_routine_changes_is_copied_to_a_register():

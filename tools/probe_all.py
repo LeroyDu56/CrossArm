@@ -22,6 +22,8 @@ probe, everything else in local/logs/probe_all.log):
     compute      frames and points the programs compute, worked out by CrossArm: the flanges RobotStudio computes
     select       TEST/CASE converted to SELECT: the totals RobotStudio computes
     points       routines given their points (Offs, RelTool), arrays of points: the poses of the moves written out
+    reltoolrun   RelTool() of a point known now displaced at run time (P[k] Tool_Offset,PR[m]): the poses of the
+                 moves written out
     arrays       arrays of numbers indexed at run time: the totals RobotStudio computes
     interrupts   ISignalDO, IPers, ISleep/IWatch/IDelete as condition monitors: the TRAP calls RAPID makes
     params       records passed as their components, nums passed by reference, Incr/Add: the totals RobotStudio computes
@@ -175,6 +177,7 @@ import make_point_probe
 import make_point_ref_probe
 import make_raise_probe
 import make_record_probe
+import make_reltool_run_probe
 import make_rtcp_probe
 import make_search_probe
 import make_select_probe
@@ -187,6 +190,7 @@ import make_taught_probe
 import make_time_flag_probe
 import make_tool_arg_probe
 import make_tpwrite_probe
+import make_ufmec_probe
 import make_wait_probe
 import make_waitrob_probe
 import roboguide
@@ -216,6 +220,7 @@ ABB_PROBES = [
     (PROBES / "pointref" / "PointRefProbe.mod", "Probe", "pointrefprobe.txt", make_point_ref_probe.ABB_RESULT),
     (PROBES / "timeflag" / "TimeFlagProbe.mod", "Probe", "timeflagprobe.txt", make_time_flag_probe.ABB_RESULT),
     (PROBES / "speedargs" / "SpeedArgProbe.mod", "Probe", "speedargprobe.txt", make_speed_arg_probe.ABB_RESULT),
+    (PROBES / "ufmec" / "UfmecProbe.mod", "Probe", "ufmecprobe.txt", make_ufmec_probe.ABB_RESULT),
 ]
 REFUSED = {"NEG_FOR_B"}  # the negative-constant probe: the one form the controller does not load
 
@@ -401,6 +406,23 @@ def probe_points() -> str:
         return f"{verdict}{len(rows)} moves within {gap:.4f} mm, {turn:.4f} deg of the moves written out"
 
     return _run("points", make_point_probe.PROGRAM, [make_point_probe.COUNTER], check, timeout=300)
+
+
+def probe_reltoolrun() -> str:
+    probe = make_reltool_run_probe
+
+    def check() -> str:
+        measured = probe.poses(roboguide.page("md/POSREG.VA"))
+        probe.RESULT.parent.mkdir(parents=True, exist_ok=True)
+        probe.RESULT.write_text(measured, encoding="utf-8")  # what tests/convert/test_reltool_run_probe.py reads
+        rows = probe.gaps(probe.read_poses(measured))
+        if len(rows) != probe.MOVES:
+            return f"FAIL {len(rows)} of {probe.MOVES} moves measured"
+        gap, turn = max(r[1] for r in rows), max(r[2] for r in rows)
+        verdict = "" if gap <= 0.01 and turn <= 0.001 else "FAIL "
+        return f"{verdict}{len(rows)} moves within {gap:.4f} mm, {turn:.4f} deg of the moves written out"
+
+    return _run("reltoolrun", probe.PROGRAM, [probe.COUNTER], check, timeout=300)
 
 
 def probe_arrays() -> str:
@@ -735,7 +757,8 @@ def _run(folder: str, program: str, zero: list[int], check: Callable[[], str] | 
 
 # Probes run together in less than 10 minutes: (seconds each took on ROBOGUIDE V10.10, R-1000iA/80F).
 GROUPS: dict[str, dict[str, float]] = {
-    "motion": {"pose": 85, "pin": 79, "banks": 86, "compute": 54, "points": 54, "pallet": 32, "waitrob": 40},
+    "motion": {"pose": 85, "pin": 79, "banks": 86, "compute": 54, "points": 54, "pallet": 32, "waitrob": 40,
+               "reltoolrun": 40},
     "data": {"negative": 8, "args": 15, "conditions": 11, "waits": 18, "setup": 16, "select": 13, "arrays": 13,
              "interrupts": 27, "params": 14, "records": 70, "strings": 15, "arraywrite": 13, "flags": 12,
              "flagarrays": 13, "pointref": 22, "joints": 20, "condgate": 63,
@@ -745,7 +768,7 @@ GROUPS: dict[str, dict[str, float]] = {
               "sysvars": 60, "optargs": 45, "functext": 50, "tpwrite": 60},
     "library": {"karel": 140, "karelpose": 136, "karelfile": 120, "stopmove": 87, "exitcycle": 55},
     "frames": {"framefield": 100, "funcinline": 100, "rtcp": 150, "branchframe": 90, "toolarg": 40},
-    "robotstudio": {"abb": 230},  # 76 s, then 228 s the same day (SpeedArgProbe alone: 100 s)
+    "robotstudio": {"abb": 265},  # 263 s with UfmecProbe (SpeedArgProbe alone: 100 s)
 }  # fmt: skip
 GROUP_LIMIT_S = 600
 
@@ -768,7 +791,7 @@ def expand(names: list[str], probes: list[str]) -> list[str]:
 def main() -> int:
     probes = {"negative": probe_negative, "args": probe_args, "conditions": probe_conditions, "waits": probe_waits,
               "setup": probe_setup, "pose": probe_pose, "pin": probe_pin, "banks": probe_banks,
-              "compute": probe_compute, "select": probe_select, "io": probe_io, "points": probe_points, "arrays": probe_arrays,
+              "compute": probe_compute, "select": probe_select, "io": probe_io, "points": probe_points, "reltoolrun": probe_reltoolrun, "arrays": probe_arrays,
               "interrupts": probe_interrupts, "params": probe_params, "records": probe_records, "strings": probe_strings,
               "arraywrite": probe_arraywrite, "flags": probe_flags, "flagarrays": probe_flagarrays, "pointref": probe_pointref, "joints": probe_joints, "movedo": probe_movedo, "search": probe_search, "timeflag": probe_timeflag, "speedargs": probe_speedargs,
               "external": probe_external, "taught": probe_taught,

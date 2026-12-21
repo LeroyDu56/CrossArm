@@ -24,8 +24,8 @@ written: when every call passes `fine` for a zone, the routine's moves through i
 for them; when only some do, each such move is written twice, CNT and FINE, and the call passes 101 for fine
 (`IF R[m]>100,JMP LBL[a]`): a CALL takes no negative number (ASBN-092), a CNT is at most 100.
 A routine with any other parameter — a record passed whole to another routine, a frame used other
-than to move with, an optional pose, a work object the routine changes when it is passed by reference — is
-not converted, and its calls stay TODO with the reason.
+than to move with, a work object the routine changes when it is passed by reference — is not converted, and its
+calls stay TODO with the reason.
 
 A `robtarget` has no place in AR[n]: it goes in a position register of its own, which the caller
 sets before the CALL (PR[k]=P[j]) and the routine moves to (L PR[k]). A move to a position register
@@ -46,6 +46,10 @@ by its number when the routine does not change it: the frame is the caller's own
 sets the tframe (a calibration: `tCal.tframe.trans.z := nLen`) is passed by its number too: the routine writes
 UTOOL[AR[n]] (crossarm.convert.frame_writes), which is where the caller's moves take the tool from. An optional
 point is passed as whether the call gives it (Present() reads it), the point in its position register when given.
+A pose parameter, optional or not, travels as a point does: in a position register of its own ('ROUTINE.NAME'), which
+the caller sets (its six components for a pose known now, `PR[k]=PR[j]` for one kept in a register), and, when it is
+optional, an argument saying whether the call gives it. The routine reads it there (PR[k,i], KAREL with --karel); a
+routine that changes its pose parameter is not converted (a pose does not come back).
 A bool passed by reference that the routine sets is copied to a register as a num is (1 / 0), and read back into
 the caller's flag.
 
@@ -88,7 +92,7 @@ MOTION_ARGUMENTS = frozenset({"speed_tcp", "speed_joint", "cnt"})
 @dataclass(frozen=True, slots=True)
 class Slot:
     name: str  # as declared; a record's component: "part.passes"; a speed's: "v.tcp", "v.joint", "z.cnt"
-    # "num" | "bool" | "string" | "switch" | "robtarget" (in a position register, not in AR[n]) | "record"
+    # "num" | "bool" | "string" | "switch" | "robtarget" | "pose" (in a position register, not in AR[n]) | "record"
     # | "tooldata" | "wobjdata" (its frame number) | "speeddata" | "zonedata" (as their MOTION_ARGUMENTS)
     kind: str
     # a record: the components the routine reads, each passed as an argument; a speed or zone: its numbers
@@ -116,14 +120,16 @@ def presence(name: str) -> str:
 
 # Why an optional parameter of another type is not passed: a TP argument is a number or a text.
 _OPTIONAL_REFUSED = {
-    "pose": "a pose is six numbers, a TP argument one",
     "pos": "a position is three numbers, a TP argument one",
     "orient": "an orientation is four numbers, a TP argument one",
     "tooldata": "a tool is passed by its number, and a call not giving it would leave the routine none to select",
     "speeddata": "a speed is passed as the numbers the routine's moves take, and a call not giving it has none",
     "zonedata": "a zone is passed as the CNT of the routine's corners, and a call not giving it has none",
 }
-_OPTIONAL_OTHER = "only optional num, bool, string, switch and work object parameters are passed as TP arguments"
+_OPTIONAL_OTHER = ("only optional num, bool, string, switch, robtarget, pose and work object parameters are passed as TP"
+                   " arguments")
+# Parameters passed in a position register of their own ('ROUTINE.NAME'), not in AR[n]: the caller sets it.
+IN_REGISTERS = ("robtarget", "pose")
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,9 +152,9 @@ class Signature:
     def arguments(self) -> tuple[Slot, ...]:
         """The slots passed as AR[n], in order: every one but the points, a record as its components, an optional
         value after the argument saying whether the call gives it."""
-        return tuple(f for s in self.slots if s.kind != "robtarget" or s.optional
+        return tuple(f for s in self.slots if s.kind not in IN_REGISTERS or s.optional
                      for f in (s.fields if s.kind in ("record", "speeddata", "zonedata") else
-                               (Slot(f"Present({s.name})", "present", optional=True),) if s.kind == "robtarget" else
+                               (Slot(f"Present({s.name})", "present", optional=True),) if s.kind in IN_REGISTERS else
                                (Slot(f"Present({s.name})", "present", optional=True), s) if s.given_flag else
                                (s,)))  # fmt: skip
 
@@ -158,7 +164,7 @@ class Signature:
         kind = self.kind(name)
         if kind == "switch":
             return self.register(name)
-        return self.register(presence(name)) if kind in ("num", "bool", "string", "robtarget") else None
+        return self.register(presence(name)) if kind in ("num", "bool", "string", *IN_REGISTERS) else None
 
     def frames_of(self, name: str) -> tuple[n.Expr | None, n.Expr | None]:
         """(tool, work object) the routine moves to its point `name` with; (None, None) if it only passes it on."""
@@ -240,25 +246,28 @@ def signature(routine: n.Routine, records: dict[str, tuple[tuple[str, str], ...]
             if dims:
                 return f"parameter {name} is an array: TP arguments are single values"
             record = type_name.lower() in records
-            if mode and not frame and not record and type_name.lower() not in ("num", "bool", "string", "robtarget"):
+            if mode and not frame and not record and type_name.lower() not in ("num", "bool", "string", *IN_REGISTERS):
                 return f"{type_name} parameter {name} is passed by reference ({mode}): only a num or a point is read back"
             if frame and (reason := _frame_uses(routine, name, written)):
                 return reason
             if optional:
                 kind = type_name.lower()
-                if kind in ("wobjdata", "switch", "num", "bool", "string") or (kind == "robtarget" and not mode):
+                if kind in ("wobjdata", "switch", "num", "bool", "string") or (kind in IN_REGISTERS and not mode):
                     # an optional value: an argument saying whether the call gives it, then the value (Present());
                     # a point: in its position register, set by the calls giving it
                     switches.append(Slot(name, kind, optional=True,
-                                         by_reference=bool(mode) and kind not in ("wobjdata", "robtarget")))  # fmt: skip
+                                         by_reference=bool(mode) and kind not in ("wobjdata", *IN_REGISTERS)))  # fmt: skip
                     continue
-                if kind == "robtarget":
-                    return f"optional robtarget parameter {name} passed by reference ({mode}): a point does not come back"
+                if kind in IN_REGISTERS:
+                    return (f"optional {type_name} parameter {name} passed by reference ({mode}): a"
+                            f" {'point' if kind == 'robtarget' else 'pose'} does not come back")  # fmt: skip
                 return f"optional {type_name} parameter {name}: {_OPTIONAL_REFUSED.get(kind, _OPTIONAL_OTHER)}"
             elif frame:
                 required.append(Slot(name, type_name.lower()))
                 if written:
                     frames_written.add(name.upper())
+            elif type_name.lower() == "pose":  # read in its position register: a pose the routine changes does not come back
+                required.append(Slot(name, "pose", by_reference=bool(mode)))
             elif type_name.lower() in ("num", "bool", "string", "robtarget", "speeddata", "zonedata"):
                 required.append(Slot(name, type_name.lower(), by_reference=bool(mode)))
             elif type_name.lower() in records:
@@ -275,8 +284,9 @@ def signature(routine: n.Routine, records: dict[str, tuple[tuple[str, str], ...]
             return found
         required = [replace(s, fields=found[s.key]) if s.key in motion else s for s in required]
     slots = tuple(required + switches)
-    arguments = [f for s in slots if s.kind != "robtarget" for f in (s.fields if s.kind in ("speeddata", "zonedata") else (s,))]
-    arguments += [s for s in slots if s.given_flag or (s.optional and s.kind == "robtarget")]  # whether given
+    arguments = [f for s in slots if s.kind not in IN_REGISTERS
+                 for f in (s.fields if s.kind in ("speeddata", "zonedata") else (s,))]  # fmt: skip
+    arguments += [s for s in slots if s.given_flag or (s.optional and s.kind in IN_REGISTERS)]  # whether given
     if len(arguments) > MAX_ARGS:
         return f"{len(arguments)} parameters: a TP CALL takes at most {MAX_ARGS} arguments"
     kinds = {s.key: s.kind for s in slots}
@@ -297,14 +307,16 @@ def signature(routine: n.Routine, records: dict[str, tuple[tuple[str, str], ...]
             for arg in stmt.args:
                 if isinstance(arg.value, n.Name) and arg.value.name.upper() in by_reference:
                     key = arg.value.name.upper()
-                    if kinds[key] in ("bool", "string"):
+                    if kinds[key] in ("bool", "string", "pose"):
                         return (f"it passes its {kinds[key]} parameter {arg.value.name}, passed by reference, on to"
-                                f" {stmt.name}, which may change it: only a num is read back from a call")  # fmt: skip
+                                f" {stmt.name}, which may change it: only a num or a point is read back from a call")  # fmt: skip
                     (points_changed if kinds[key] == "robtarget" else copied).add(key)
         if changed and changed.upper() in kinds:
             if kinds[changed.upper()] != "num":
                 return f"it changes its parameter {changed}: only a whole num parameter can be copied to a register"
             copied.add(changed.upper())
+        if isinstance(stmt, n.Assign) and (target := base_name(stmt.target)) and kinds.get(target.upper()) == "pose":
+            return f"it changes its pose parameter {target}: a pose given in a position register does not come back"
         if isinstance(stmt, n.Assign) and (target := base_name(stmt.target)) and kinds.get(target.upper()) == "robtarget":
             if target.upper() not in {s.key for s in required}:
                 return f"it changes its optional robtarget parameter {target}: a point given or not does not come back"

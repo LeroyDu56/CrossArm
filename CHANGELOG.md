@@ -3,6 +3,17 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
+## Unreleased
+
+- A work object's `ufmec` is no longer read when its `ufprog` is TRUE, as RobotWare does (measured on RobotStudio:
+  `""`, the robot's own unit and an unknown name move alike): a robot-held work object naming a unit converts as a
+  remote TCP move with a stationary tool. `SetDataVal` of a value `GetDataVal` read from the same name changes only
+  the fields set in between (a loop setting every tool's load leaves their tframe known).
+- `RelTool()` of a point known at conversion time displaced by values known at run time only (a FOR counter, data
+  a routine sets): `PR[m]=P[k]`, its components, then `L P[k] ... Tool_Offset,PR[m]`. Pose parameters, optional or
+  not, travel in a position register of their own (as points do), and a work object's oframe set from one is loaded
+  into its UFRAME. Both measured on ROBOGUIDE (new probe `reltoolrun`).
+
 ## 1.16.1 — 2026-12-21
 
 Documentation only: the programs written are the same as 1.16.0.

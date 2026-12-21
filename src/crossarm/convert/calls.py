@@ -6,7 +6,7 @@ the AR[n] layout of a routine), what comes back after the CALL. The routine tran
 
 from typing import TYPE_CHECKING
 
-from crossarm.convert.arguments import Signature
+from crossarm.convert.arguments import IN_REGISTERS, Signature
 from crossarm.convert.blockers import Blocker, Untranslatable
 from crossarm.convert.external import (
     POINT_TYPES,
@@ -200,7 +200,7 @@ class RoutineCalls:
         unknown = set(given) - {s.key for s in layout.slots if s.optional}
         if unknown:
             raise Untranslatable(f"{call.name} has no switch \\{min(unknown)}", Blocker.CALL_ARGS)
-        if call.name.upper() in self.c.recursive and any(s.kind == "robtarget" for s in required):
+        if call.name.upper() in self.c.recursive and any(s.kind in IN_REGISTERS for s in required):
             raise Untranslatable(f"{call.name} calls itself back and is given points: they travel in position"
                                  " registers every call under way shares", Blocker.CALL_ARGS)  # fmt: skip
         if call.name.upper() in self.c.recursive and any(s.fields for s in required if s.kind in ("speeddata", "zonedata")):
@@ -222,6 +222,8 @@ class RoutineCalls:
                     raise Untranslatable(f"argument {slot.name}: a {slot.kind} the program changes does not come back",
                                          Blocker.CALL_ARGS)  # fmt: skip
                 values.append(self.point_number(a.value, slot, layout))
+            elif slot.kind == "pose":
+                points.append(self.pose_argument(a.value, slot, layout))
             elif slot.kind == "robtarget":
                 points.append(self.point_argument(a.value, slot, layout, call.span.line, frames))
                 if slot.by_reference and slot.key in layout.points_changed:  # VAR, INOUT: the point comes back
@@ -253,14 +255,15 @@ class RoutineCalls:
                     back.append(f"{self.returned_to(a.value, slot)}={copy}")
         for slot in layout.slots[len(required):]:
             arg = given.get(slot.key)
-            if slot.kind == "robtarget":  # an optional point: whether the call gives it, the point in its register
+            if slot.kind in IN_REGISTERS:  # an optional point or pose: whether the call gives it, it in its register
                 if arg is None:
                     values.append("0")
                     continue
                 if arg.conditional or arg.value is None:
-                    raise Untranslatable(f"\\{arg.name}: an optional point is passed given a value, not passed on",
-                                         Blocker.CALL_ARGS)  # fmt: skip
-                points.append(self.point_argument(arg.value, slot, layout, call.span.line, frames))
+                    raise Untranslatable(f"\\{arg.name}: an optional {'point' if slot.kind == 'robtarget' else 'pose'} is"
+                                         " passed given a value, not passed on", Blocker.CALL_ARGS)  # fmt: skip
+                points.append(self.point_argument(arg.value, slot, layout, call.span.line, frames)
+                              if slot.kind == "robtarget" else self.pose_argument(arg.value, slot, layout))  # fmt: skip
                 values.append("1")
             elif slot.given_flag:  # whether the call gives it, then its value
                 values += self.optional_value(arg, slot, name, back, returned, points)
@@ -468,6 +471,24 @@ class RoutineCalls:
             uf = self.c.selection("UF", self.c.frame_number("UF", wobj, self.name, line))
             ut = self.c.selection("UT", self.c.frame_number("UT", tool or n.Name(expr.span, "tool0"), self.name, line))
         return f"{register}={self.point(expr, value, uf, ut, line)}"
+
+    def pose_argument(self, expr: n.Expr | None, slot, layout: Signature) -> str:
+        """`PR[k]=PR[j]` for a pose argument kept in a register (a pose parameter of this routine, a pose --karel
+        keeps); "" when its six components are written into PR[k] here (a pose known now, `[[x, y, z], q]` with q
+        known now) or KAREL works it out there (PoseMult()...)."""
+        if expr is None:
+            raise Untranslatable(f"argument {slot.name} is missing", Blocker.CALL_ARGS)
+        register = self.c.point_register(f"{layout.routine}.{slot.name}")
+        source = self.kept_pose(expr)  # type: ignore[attr-defined]
+        if source is not None:
+            return "" if source == register else f"{register}={source}"
+        if not self.c.config.karel and self.pose_function(expr) is not None:  # type: ignore[attr-defined]
+            raise Untranslatable(f"argument {slot.name}: {format_expr(expr)} is worked out by KAREL: convert with"
+                                 " --karel", Blocker.RUNTIME_POSITION)  # fmt: skip
+        if self.pose_written(expr, register) or self.pose_computed(expr, register, 1):  # type: ignore[attr-defined]
+            return ""
+        raise Untranslatable(f"argument {slot.name}: pose '{format_expr(expr)}' is neither known now nor kept in a"
+                             " position register", Blocker.RUNTIME_POSITION)  # fmt: skip
 
     def point_back(self, expr: n.Expr | None, slot) -> str:
         """The position register a point passed by reference is read back into, after the CALL: the caller's own,

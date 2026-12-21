@@ -11,7 +11,9 @@ both measured, ROBOGUIDE and RobotStudio)."""
 
 import json
 import math
+import sys
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from helpers import parse_module
@@ -20,6 +22,9 @@ from crossarm.convert import ConversionConfig, build_mapping, convert
 from crossarm.convert.blockers import Blocker
 from crossarm.convert.setup import build_setup
 from crossarm.fanuc.tp import Motion
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import make_ufmec_probe
 
 STAMP = datetime(2026, 1, 1)
 NOZZLE = ((1250.0, -80.0, 640.0), (0.9238795, 0.0, 0.0, 0.3826834))  # 45 deg about z, in the world
@@ -245,3 +250,23 @@ def test_the_analysis_asks_for_the_option_before_the_work_on_the_todo():
     option = titles.index("Check that the robot has the Remote TCP option (J624)")
     gated = next(i for i, title in enumerate(titles) if title.startswith("Set the 1 condition"))
     assert option < gated, titles
+
+
+
+def test_ufmec_is_not_read_when_ufprog_is_true():
+    """RobotWare reads no ufmec when ufprog is TRUE (tools/make_ufmec_probe.py, RobotStudio: "", ROB_1 and an unknown
+    name move alike): a robot-held work object naming one is a remote TCP pair, a fixed one an ordinary user frame."""
+    result = make_ufmec_probe.conversion()
+    assert [line for line in lines(result, "UMMOVES") if line.endswith("RTCP")] == [
+        f"L P[{k}] 200mm/sec FINE RTCP" for k in range(6, 12)]  # fmt: skip
+    # what stays TODO: reading the robot back in the remote TCP frames (CRobT), and what it sets
+    assert all(m.startswith("CRobT with a stationary tool") or "(left TODO)" in m for _, m in todos(result))
+    fixed = {f.rapid_name: (f.frame.pose, f.problem) for f in result.uframes if f.rapid_name.startswith("umF")}
+    assert set(fixed) == {"umFe", "umFm", "umFx"} and len(set(fixed.values())) == 1
+    held = {f.rapid_name: f.frame.pose for f in result.utools if f.rapid_name.startswith("umH")}
+    assert set(held) == {"umHe", "umHm", "umHx"} and len(set(held.values())) == 1
+
+
+@pytest.mark.skipif(not make_ufmec_probe.ABB_RESULT.exists(), reason="ufmec probe not run on RobotStudio yet")
+def test_robotstudio_moves_alike_whatever_the_ufmec():
+    assert make_ufmec_probe.check()

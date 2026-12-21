@@ -104,10 +104,19 @@ def test_a_bool_passed_by_reference_is_read_when_not_changed():
                for m in todos(convert_all("Check TRUE;", procs)))  # fmt: skip
 
 
-def test_an_optional_pose_says_why():
-    procs = "PROC Place(num n\\pose Shift)\n  nFast:=n;\nENDPROC"
-    (message,) = todos(convert_all("Place 2;", procs))
-    assert "optional pose parameter Shift: a pose is six numbers, a TP argument one" in message
+def test_an_optional_pose_is_passed_in_its_position_register_and_read_there():
+    """As an optional point: whether the call gives it, then (given) its six components in the parameter's register;
+    the routine reads x, y, z there (reltoolrun probe)."""
+    procs = "PROC Place(num n\\pose Shift)\n  IF Present(Shift) nFast:=Shift.trans.z;\nENDPROC"
+    result = convert_all("Place 2\\Shift:=[[1,2,3],[1,0,0,0]];\nPlace 3;", procs)
+    assert not todos(result)
+    main = lines(result, "MAIN")
+    register = main[0].split(",")[0]  # PR[k
+    assert main[:7] == [f"{register},1]=1", f"{register},2]=2", f"{register},3]=3", f"{register},4]=0",
+                        f"{register},5]=0", f"{register},6]=0", "CALL PLACE(2,1)"]  # fmt: skip
+    assert main[7] == "CALL PLACE(3,0)"
+    assert lines(result, "PLACE")[:2] == ["IF (AR[2]=1) THEN", f"R[1:nFast]={register},3]"]
+    assert [a.rapid_name for a in result.point_registers] == ["Place.Shift"]
 
 
 def test_two_calculations_of_one_condition_keep_their_own_registers():
