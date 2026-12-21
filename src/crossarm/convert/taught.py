@@ -420,7 +420,9 @@ def _same_frame(a: tuple[float, ...] | None, b: tuple[float, ...] | None) -> boo
     return math.dist(a[:3], b[:3]) <= TOLERANCE_MM and _turn(a[3:6], b[3:6]) <= TOLERANCE_DEG  # type: ignore[arg-type]
 
 
-def _moved(old: Value, new: Value) -> str:
+def difference(old: Value, new: Value) -> str:
+    """How a point changed, in words: 'moved 12.5 mm, turned 3.0 deg', 'configuration N U T, 0, 0, 0 -> ...',
+    'joints moved up to 2.0 deg', 'now in joints'; '' when it is the same point (`same`)."""
     if isinstance(old, CartesianPosition) and isinstance(new, CartesianPosition):
         what = []
         if _distance(old, new) > TOLERANCE_MM:
@@ -429,7 +431,16 @@ def _moved(old: Value, new: Value) -> str:
             what.append(f"turned {_turn((old.w, old.p, old.r), (new.w, new.p, new.r)):.1f} deg")
         if _config(old.config) != _config(new.config):
             what.append(f"configuration {old.config} -> {new.config}")
-        return "changed in the backup: " + ", ".join(what)
+        return ", ".join(what)
+    if isinstance(old, JointPosition) and isinstance(new, JointPosition) and len(old.joints) == len(new.joints):
+        most = max((abs(a - b) for a, b in zip(old.joints, new.joints, strict=True)), default=0.0)
+        return f"joints moved up to {most:.1f} deg" if most > TOLERANCE_DEG else ""
+    return "now in joints" if isinstance(new, JointPosition) else "now cartesian"
+
+
+def _moved(old: Value, new: Value) -> str:
+    if isinstance(old, CartesianPosition) and isinstance(new, CartesianPosition):
+        return "changed in the backup: " + difference(old, new)
     return "changed in the backup"
 
 

@@ -26,12 +26,16 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from crossarm import __version__
 from crossarm.convert import analysis, triage
 from crossarm.convert.config import ConversionConfig
 from crossarm.convert.coverage import MOTION, fmt_percent
 from crossarm.convert.translate import ConversionResult
+
+if TYPE_CHECKING:
+    from crossarm.compare import UnitDiff
 
 SUMMARY_JSON = "crossarm_summary.json"
 SUMMARY_MD = "crossarm_report_summary.md"
@@ -153,6 +157,9 @@ class Since:
     gained: tuple[tuple[str, int], ...]  # TODO causes there now and not then, with their TODO now
     lost: tuple[tuple[str, int], ...]  # TODO causes there then and not now, with their TODO then
     options: tuple[str, ...]  # the options that differ, in words ("--karel: now only")
+    # The programs compared one by one with the previous conversion's (crossarm.compare; set by the pipeline when
+    # its folder still holds them): added, removed, changed, the numbering and the points.
+    changes: "UnitDiff | None" = None
 
     @property
     def when(self) -> str:
@@ -192,7 +199,18 @@ class Since:
             out += f" {causes[0].upper()}{causes[1:]}."
         if self.options:
             out += f" Options differ: {'; '.join(self.options)}."
-        return out
+        return out + self.programs()
+
+    def programs(self) -> str:
+        """' Programs: 2 changed, 1 added, 9 identical.', or '' when the programs were not compared."""
+        if self.changes is None:
+            return ""
+        same = "" if self.changes.different else ", numbering and points unchanged"
+        return f" Programs: {self.changes.counts()}{same}."
+
+    def details(self) -> list[str]:
+        """The programs changed, then the numbering and the points, one line each; [] when nothing changed."""
+        return self.changes.report_lines() if self.changes is not None else []
 
     def short(self) -> str:
         """For the window: 'Since the previous conversion: TODO 763 -> 700, converted 86.9 % -> 88.0 %.'"""
@@ -200,6 +218,8 @@ class Since:
         what = f"TODO {self.todo[0]:,} -> {self.todo[1]:,}"
         if then is not None and now is not None:
             what += f", converted {fmt_percent(then)} -> {fmt_percent(now)}"
+        if self.changes is not None:
+            what += f", {self.changes.short()}"
         lead = "Since the previous conversion" if self.same_backup else (
             f"Backup changed ({self.files_differ} file{'s' if self.files_differ != 1 else ''} differ) since the previous"
             " conversion")  # fmt: skip
@@ -301,6 +321,7 @@ def summary_markdown(result: ConversionResult, config: ConversionConfig, summary
                        + (f" ({kept:,} kept as touched up, {again:,} to touch up again)" if kept or again else "") + ".")  # fmt: skip
     if since is not None:
         figures.append(f"- {since.text()}")
+        figures += [f"  - `{line}`" for line in since.details()]
     sentence = analysis.business(result)
     if sentence:
         figures.append(f"- {sentence}")

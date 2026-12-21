@@ -148,7 +148,11 @@ def describe_since(run: RunOutput) -> list[str]:
     options = list(dict.fromkeys(option for s in compared for option in s.options))
     lead = ("Since the previous conversion" if not changed else
             f"Backup changed ({plural(changed, 'file')} differ) since the previous conversion")  # fmt: skip
-    return [f"{lead}: TODO {then:,} -> {now:,} in {plural(len(compared), 'task')}"
+    programs = ""
+    if all(s.changes is not None for s in compared):  # the programs compared one by one (crossarm.compare)
+        moved = sum(len(s.changes.changes) for s in compared)
+        programs = f", {plural(moved, 'program')} changed" if moved else ", programs identical"
+    return [f"{lead}: TODO {then:,} -> {now:,} in {plural(len(compared), 'task')}{programs}"
             + (f" (options differ: {'; '.join(options)})" if options else "") + "."]
 
 

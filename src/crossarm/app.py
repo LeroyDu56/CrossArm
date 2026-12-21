@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 # First arguments that select the command line rather than files dropped on the icon.
-CLI_COMMANDS = frozenset({"convert", "parse", "stats", "diagnose", "anonymize"})  # every `crossarm` command (tested)
+CLI_COMMANDS = frozenset({"convert", "parse", "stats", "diagnose", "anonymize", "diff"})  # every `crossarm` command (tested)
 
 
 def is_command_line(args: list[str]) -> bool:

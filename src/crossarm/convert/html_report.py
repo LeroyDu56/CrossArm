@@ -641,9 +641,12 @@ def _since(result: ConversionResult) -> str:
     causes = since.causes()
     options = f" Options differ: {'; '.join(since.options)}." if since.options else ""
     kind = "same" if since.same_backup else "changed"
-    text = (f"{since.figures()}." + (f" {causes[0].upper() + causes[1:]}." if causes else "") + options)
+    text = (f"{since.figures()}." + (f" {causes[0].upper() + causes[1:]}." if causes else "") + options
+            + since.programs())
     text = _e(text).replace(" -&gt; ", " → ")  # the arrows kept with the figure before them
-    return f'<p class="since {kind}"><b>{_e(since.headline())}</b> {text}</p>'
+    details = "".join(f"<li><code>{_e(line)}</code></li>" for line in since.details())
+    return (f'<p class="since {kind}"><b>{_e(since.headline())}</b> {text}</p>'
+            + (f'<ul class="since-programs">{details}</ul>' if details else ""))  # fmt: skip
 
 
 def _workable_path(result: ConversionResult) -> str:
@@ -892,6 +895,7 @@ details.srcs { font-size: .85em; color: var(--muted); margin: 0 0 .4em; }
 .verdict .path { margin: .3em 0 .4em; font-weight: 600; }
 p.since { font-size: .9em; margin: .45em 0 0; padding-left: 8px; border-left: 3px solid var(--ok); }
 p.since.changed { border-left-color: var(--warn); }
+ul.since-programs { font-size: .85em; margin: .2em 0 0 1.2em; padding: 0; }
 .prints { font-size: .88em; color: var(--muted); }
 .prints button { font: inherit; padding: 1px 8px; color: var(--fg); background: var(--head); border: 1px solid var(--line);
   border-radius: 6px; cursor: pointer; }

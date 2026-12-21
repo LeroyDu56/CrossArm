@@ -18,6 +18,10 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
 - `--keep-taught`: the programs of a task folder of an earlier output of several tasks, or of a commissioning
   pack, given on their own, are no longer taken for the robot's programs (given before the robot's, their
   theoretical points hid the touch-ups).
+- `crossarm diff OLD NEW`: two conversions (output folders, several tasks included, or commissioning packs)
+  compared program by program: programs added, removed, renamed and changed (lines, TODO, positions), each
+  mapping key renumbered with its two values, points moved or renumbered; dates and licence mark ignored; exit
+  code 0 identical, 1 different. The report's "Since the previous conversion" now lists the programs changed.
 
 ## 1.15.0 — 2026-12-18
 

@@ -10,6 +10,7 @@
     crossarm diagnose BACKUP|FILES [-o OUTDIR] [--map mapping.json] [--eio EIO.cfg] [--fanuc TARGET] [--karel]
     crossarm anonymize BACKUP|FILES [-o FILE.zip] [--seed N] [--keep-geometry] [--scramble-tools]
                        [--write-mapping FILE] [--eio EIO.cfg]
+    crossarm diff OLD NEW [--all]
 
 `stats` parses every RAPID file under the given paths and reports what the V1
 parser recognises versus what it leaves as Unsupported — the tool used to decide
@@ -24,7 +25,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
-from crossarm import __version__, anonymize, diagnose, pipeline
+from crossarm import __version__, anonymize, compare, diagnose, pipeline
 from crossarm.convert import ConversionConfig
 from crossarm.fanuc.maketp import TpRequest
 from crossarm.rapid import RAPID_SUFFIXES, parse_file
@@ -168,6 +169,20 @@ def _build_parser() -> argparse.ArgumentParser:
                              "the anonymization: keep it, never send it")  # fmt: skip
     p_anon.add_argument("--eio", type=Path, help="ABB EIO.cfg giving the signal types, as for convert")
     p_anon.set_defaults(handler=_cmd_anonymize)
+
+    p_diff = sub.add_parser(
+        "diff", help="compare two conversions program by program: what changes on the robot",
+        description="Compare two CrossArm output folders (or two commissioning packs, PACK): the programs added, "
+                    "removed and changed (lines added and removed, TODO, positions), the numbering of "
+                    "crossarm_mapping.json (a key renumbered is named with its two values) and the points by the "
+                    "RAPID they come from (moved, renumbered). The dates and the licence mark of the programs are "
+                    "not compared. Nothing is written.",
+        epilog="exit codes: 0 identical; 1 different; 2 usage error or a folder that is not a CrossArm output",
+    )  # fmt: skip
+    p_diff.add_argument("old", type=Path, help="the earlier output folder (or its PACK folder)")
+    p_diff.add_argument("new", type=Path, help="the later output folder (or its PACK folder)")
+    p_diff.add_argument("--all", action="store_true", help=f"list every change (default: {compare.LINES} lines a task)")
+    p_diff.set_defaults(handler=_cmd_diff)
     return parser
 
 
@@ -289,6 +304,16 @@ def _cmd_anonymize(args: argparse.Namespace) -> int:
     if not args.keep_geometry:
         print(anonymize.LIMIT)
     return 0
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    try:
+        result = compare.compare_folders(args.old, args.new)
+    except (OSError, ValueError) as exc:
+        print(f"CrossArm: {exc}", file=sys.stderr)
+        return 2
+    sys.stdout.write(result.text(args.all))
+    return 1 if result.different else 0
 
 
 if __name__ == "__main__":  # python -m crossarm.cli used to do nothing and exit 0

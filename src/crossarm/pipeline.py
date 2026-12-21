@@ -25,12 +25,14 @@ Each task folder also holds crossarm_points.json: the points written, for a late
 positions touched up on the robot (--keep-taught, convert/taught.py).
 """
 
+import json
 import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from crossarm import compare as program_diff
 from crossarm import pack as commissioning
 from crossarm.backup import Source, TaskSource, open_source
 from crossarm.convert import (
@@ -261,7 +263,8 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
                   other_tasks: list[str], licence: LicenceStatus,
                   tp: tuple[TpRequest, Path] | None = None, keeping: _Keeping | None = None,
                   karel: tuple[KarelRequest, Path] | None = None, mapping_warning: str = "",
-                  options: dict[str, object] | None = None, previous: dict | None = None) -> TaskOutput:  # fmt: skip
+                  options: dict[str, object] | None = None, previous: dict | None = None,
+                  previous_programs: "program_diff.Unit | None" = None) -> TaskOutput:  # fmt: skip
     out = TaskOutput(task.name, folder)
     parsed, out.syntax_errors = parsed_task
     modules = [p.module for p in parsed if p.module is not None]
@@ -287,14 +290,17 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
             result.taught = compare(result, earlier, keeping.robot, task.name)
             apply(result, result.taught)
     folder.mkdir(parents=True, exist_ok=True)
+    written_ls: dict[str, str] = {}  # NAME -> the .LS text written, compared with the previous conversion's
     for info in result.programs:
-        (folder / f"{info.program.name}.LS").write_text(write_ls(_marked(info.program, licence)), encoding="ascii",
+        written_ls[info.program.name.upper()] = write_ls(_marked(info.program, licence))
+        (folder / f"{info.program.name}.LS").write_text(written_ls[info.program.name.upper()], encoding="ascii",
                                                         newline="")  # fmt: skip
     # The frames, ready to set on the robot: one program instead of every value typed on the pendant.
     result.setup = build_setup(result, config, _setup_name(config, numbers.program_names))
     if result.setup.program is not None:
         numbers.program_names.add(result.setup.program.name)
-        (folder / f"{result.setup.program.name}.LS").write_text(write_ls(_marked(result.setup.program, licence)),
+        written_ls[result.setup.program.name.upper()] = write_ls(_marked(result.setup.program, licence))
+        (folder / f"{result.setup.program.name}.LS").write_text(written_ls[result.setup.program.name.upper()],
                                                              encoding="ascii", newline="")  # fmt: skip
     if tp is not None:  # binary copies of the programs just written, for a robot that cannot load .LS
         written = [info.program.name for info in result.programs]
@@ -309,6 +315,10 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
                                         files=run_summary.file_hashes(Path(p.path) for p in parsed),
                                         options=options or {}, licensed=licence.licensed)  # fmt: skip
     result.since = run_summary.compare(previous, summary)
+    mapping = build_mapping(result, config, task.name if other_tasks else None)
+    if result.since is not None and previous_programs is not None:  # program by program (crossarm diff)
+        now = program_diff.Unit(task.name, written_ls, json.loads(mapping), points, summary)
+        result.since = replace(result.since, changes=program_diff.compare_units(previous_programs, now))
     extra = ""  # what this run adds to the report
     if out.tp is not None:
         extra += report_section(out.tp, os.path.relpath(tp[1], folder) if tp else "")
@@ -331,8 +341,7 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
                              taught_where=keeping.where if keeping is not None else "")  # fmt: skip
     out.report_html.write_text(page, encoding="utf-8")
     # The numbering this run used, ready to edit and feed back with --map.
-    (folder / "crossarm_mapping.json").write_text(build_mapping(result, config, task.name if other_tasks else None),
-                                                  encoding="utf-8")  # fmt: skip
+    (folder / "crossarm_mapping.json").write_text(mapping, encoding="utf-8")
     # The points written, for a later conversion keeping what is touched up on the robot (--keep-taught).
     (folder / POINTS_FILE).write_text(build_points(points), encoding="utf-8")
     # One page to print or send, and the figures a later conversion compares itself with.
@@ -505,10 +514,11 @@ def run(
             "eio": eio_path is not None,
         }  # fmt: skip
         # The previous conversions' summaries, read before this one writes over them.
-        previous = {}
+        previous: dict[str, tuple[dict | None, program_diff.Unit | None]] = {}
         for task in source.tasks:
             inner = task.name if source.kind == "backup" or len(source.tasks) > 1 else ""
-            previous[task.name] = previous_summary(earlier, inner)
+            summary, where = previous_conversion(earlier, inner)
+            previous[task.name] = (summary, program_diff.read_unit(where, task.name) if where is not None else None)
         for task, parsed_task in zip(source.tasks, parsed, strict=True):
             task_folder = folder / task.name if source.kind == "backup" or len(source.tasks) > 1 else folder
             others = [name for name in names if name != task.name]
@@ -518,7 +528,7 @@ def run(
             tasks.append(_convert_task(task, parsed_task, task_folder, task_config, signals, routines, source, log,
                                        shared, others, licence, (tp, folder / TP_FOLDER) if tp else None,
                                        keeping, (karel, folder / ktrans.FOLDER) if config.karel and karel else None,
-                                       warning, options, previous.get(task.name)))  # fmt: skip
+                                       warning, options, *previous.get(task.name, (None, None))))  # fmt: skip
         written = None
         if pack:  # a copy of what was written, ordered for the USB stick, with its README and checklist
             parts = [commissioning.TaskPart(t.task, t.result, t.tp, t.karel) for t in tasks if t.result is not None]
@@ -544,10 +554,16 @@ def earlier_outputs(folder: Path, base: Path | None) -> list[Path]:
 def previous_summary(earlier: list[Path], inner: str) -> dict | None:
     """The previous conversion's summary of a task (`inner`: its folder in an output, "" for the output itself): the
     one in the output folder, else the newest of the earlier outputs."""
-    found = [run_summary.read_summary(folder / inner / run_summary.SUMMARY_JSON) for folder in earlier]
-    if found and found[0] is not None:
+    return previous_conversion(earlier, inner)[0]
+
+
+def previous_conversion(earlier: list[Path], inner: str) -> tuple[dict | None, Path | None]:
+    """The previous conversion of a task: its summary and the folder it is in (previous_summary), (None, None)."""
+    found = [(run_summary.read_summary(folder / inner / run_summary.SUMMARY_JSON), folder / inner) for folder in earlier]
+    if found and found[0][0] is not None:
         return found[0]
-    return run_summary.newest(s for s in found[1:] if s is not None)
+    dated = [(s, where) for s, where in found[1:] if s is not None and isinstance(s.get("date"), str)]
+    return max(dated, key=lambda pair: pair[0]["date"]) if dated else (None, None)
 
 
 def mapping_task(config: ConversionConfig, tasks: list[tuple[str, list]]) -> str | None:
