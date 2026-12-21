@@ -13,6 +13,8 @@
     crossarm kit BACKUP|FILES [-o KITDIR] [--kit-module NAME ...] [--map mapping.json] [--eio EIO.cfg] [--karel]
                  [--task TASK]
     crossarm diff OLD NEW [--all]
+    crossarm fleet BACKUP BACKUP... [-o FLEETDIR] [--kit KIT | --kit-from BACKUP] [--kit-module NAME ...]
+                   [--map CELL=mapping.json ...] [--karel] [--task TASK]
 
 `stats` parses every RAPID file under the given paths and reports what the V1
 parser recognises versus what it leaves as Unsupported — the tool used to decide
@@ -27,7 +29,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
-from crossarm import __version__, anonymize, compare, diagnose, kit, pipeline
+from crossarm import __version__, anonymize, compare, diagnose, fleet, kit, pipeline
 from crossarm.convert import ConversionConfig
 from crossarm.fanuc.maketp import TpRequest
 from crossarm.rapid import RAPID_SUFFIXES, parse_file
@@ -214,6 +216,35 @@ def _build_parser() -> argparse.ArgumentParser:
     p_diff.add_argument("new", type=Path, help="the later output folder (or its PACK folder)")
     p_diff.add_argument("--all", action="store_true", help=f"list every change (default: {compare.LINES} lines a task)")
     p_diff.set_defaults(handler=_cmd_diff)
+
+    p_fleet = sub.add_parser(
+        "fleet", help="convert the backups of several cells of one line at once, with one kit of their library",
+        description="Convert every backup given with one kit of their standard library: the kit named with --kit, "
+                    "or one made once in the fleet folder (kit/) from the first backup (or --kit-from). Each cell is "
+                    "written in a folder of its own exactly as convert --kit writes it; fleet_report.html (and .md, "
+                    "crossarm_fleet.json) counts, cell by cell, the library's routines the same as in the kit and "
+                    "those differing (named), the programs taken from the kit, how much of the cell's own modules "
+                    "is converted, and the TODO left by cause. Counts only. A backup that cannot be converted is "
+                    "said in the report, the others are converted.",
+        epilog="exit codes: 0 done; 1 a backup was not converted, or a RAPID file has syntax errors; 2 usage error, "
+               "or a kit or mapping file that cannot be read; 3 internal error",
+    )  # fmt: skip
+    p_fleet.add_argument("paths", type=Path, nargs="+", help="the ABB backups of the cells (folders or .zip)")
+    p_fleet.add_argument("-o", "--output", type=Path,
+                         help="the fleet folder (default: crossarm_fleet next to the first backup)")
+    source = p_fleet.add_mutually_exclusive_group()
+    source.add_argument("--kit", type=Path, metavar="KIT",
+                        help="a kit written by crossarm kit (its folder or crossarm_kit.json), used as it is")
+    source.add_argument("--kit-from", type=Path, metavar="BACKUP",
+                        help="the backup to make the kit from (default: the first backup given)")
+    p_fleet.add_argument("--kit-module", action="append", default=[], metavar="NAME",
+                         help="also put this module in the kit made (repeatable), as crossarm kit --kit-module")
+    p_fleet.add_argument("--map", action="append", default=[], metavar="CELL=FILE",
+                         help="a cell's mapping file (repeatable; CELL: the backup's folder or .zip name): its numbers "
+                              "keep priority over the kit's, a conflict is said")  # fmt: skip
+    p_fleet.add_argument("--karel", action="store_true", help="convert as with convert --karel (the kit made too)")
+    p_fleet.add_argument("--task", help="the task whose library makes the kit, for backups with several")
+    p_fleet.set_defaults(handler=_cmd_fleet)
     return parser
 
 
@@ -364,6 +395,25 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         return 2
     sys.stdout.write(result.text(args.all))
     return 1 if result.different else 0
+
+
+def _cmd_fleet(args: argparse.Namespace) -> int:
+    maps: dict[str, Path] = {}
+    for given in args.map:
+        cell, sep, file = given.partition("=")
+        if not sep or not cell or not file:
+            print(f"CrossArm: --map {given}: give CELL=FILE (the backup's name, then its mapping file)", file=sys.stderr)
+            return 2
+        maps[cell] = Path(file)
+    try:
+        made = fleet.run(args.paths, args.output, ConversionConfig(karel=args.karel), args.kit, args.kit_from,
+                         args.kit_module, maps, args.task)  # fmt: skip
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        print(f"CrossArm: {exc}", file=sys.stderr)
+        return 2
+    converted = [cell for cell in made.cells if not cell.error]
+    print(f"{len(converted)} of {len(made.cells)} cells converted with the kit: see {fleet.REPORT_HTML} in {made.folder}")
+    return 1 if made.failed or any(t.syntax_errors for cell in made.cells for t in cell.tasks) else 0
 
 
 if __name__ == "__main__":  # python -m crossarm.cli used to do nothing and exit 0

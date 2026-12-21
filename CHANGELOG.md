@@ -32,6 +32,11 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
 - A routine of the cell the library calls (each cell writes its own, `CellCycleDone` say) is called by name in the
   kit's programs and listed in `crossarm_kit.json` (`cell_routines`), never written into the kit nor left TODO; a
   cell converted with `--kit` that does not declare it is told, and that call stays TODO.
+- New command `crossarm fleet BACKUP BACKUP...`: the cells of one line converted at once with one kit (`--kit`, or
+  made once in `kit/` from the first backup or `--kit-from`), each cell written exactly as `convert --kit` writes
+  it (`--map CELL=FILE`: a cell's mapping keeps priority), and `fleet_report.html` / `.md` / `crossarm_fleet.json`
+  in counts only: per cell, the library's routines the same as the kit's and those differing (named), the programs
+  taken from the kit, how much of the cell's own modules is converted, the TODO left by cause.
 
 ## 1.16.1 — 2026-12-21
 

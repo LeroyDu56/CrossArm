@@ -97,6 +97,7 @@ class TaskOutput:
     result: ConversionResult | None = None  # the full detail, for a summary on screen
     tp: TpExport | None = None  # the .TP files, when asked for
     karel: KarelExport | None = None  # --karel: the KAREL programs its programs call
+    kit: "kit_use.Use | None" = None  # --kit: what the kit gave this task (crossarm.kit_use)
 
 
 @dataclass(frozen=True)
@@ -357,6 +358,7 @@ def _convert_task(task: TaskSource, parsed_task: tuple[list[ParseResult], list[s
     run_summary.write_summary(folder, summary)
 
     out.result = result
+    out.kit = kit_used
     out.programs = len(result.programs)
     out.todo = result.todo_count
     out.warnings = sum(1 for n in result.notes if n.kind == "WARNING")
