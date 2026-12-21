@@ -4,7 +4,7 @@
 """crossarm.pack: the commissioning pack (convert --pack), its loading order, README and checklist."""
 
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -73,7 +73,13 @@ def test_the_pack_holds_the_programs_in_loading_order_with_a_one_page_readme(fix
     assert 'href="#' not in page  # the report is not in the pack: its links are left as text
 
 
-def test_without_pack_the_output_is_the_same(fixtures_dir, tmp_path):
+def test_without_pack_the_output_is_the_same(fixtures_dir, tmp_path, monkeypatch):
+    class OneMoment(datetime):  # the programs carry the time of the conversion, to the second: the same for both
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr("crossarm.convert.config.datetime", OneMoment)
     source = fixtures_dir / "rapid" / "pick_and_place.mod"
     assert main(["convert", str(source), "-o", str(tmp_path / "off")]) == 0
     assert main(["convert", str(source), "-o", str(tmp_path / "on"), "--pack"]) == 0
