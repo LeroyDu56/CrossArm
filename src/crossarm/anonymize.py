@@ -132,7 +132,6 @@ _TYPE_CATEGORY = {
 _POSED = ("ROBTARGET", "WOBJDATA", "TOOLDATA")  # data whose declared value holds a position CrossArm may move
 _SYMBOLS = "#$&*+-=@~^:/<>?"
 _SAFE_HEADER = re.compile(r"^[\s%A-Za-z0-9:._]*$")
-_EIO_HEADER = re.compile(r"^EIO:CFG_[\d.]+:[\d:]*$")
 _SIGNAL_TYPE = re.compile(r"^[A-Z]{2}$")
 
 
