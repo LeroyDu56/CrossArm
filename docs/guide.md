@@ -384,6 +384,7 @@ pip install -e ".[dev]"
 crossarm convert tests/fixtures/rapid/pick_and_place.mod              # -> crossarm_pick_and_place/
 crossarm convert path/to/backup.zip --fanuc path/to/fanuc_backup/      # number around the robot in place
 crossarm convert path/to/backup.zip --map mapping.json                 # pin your own numbers
+crossarm convert path/to/backup.zip --routine Main --routine Pick      # only these PROCs (default: all)
 crossarm convert path/to/backup.zip --tp-robot path/to/Robot_1         # binary .TP too, made by FANUC MakeTP
 crossarm convert new_backup.zip --keep-taught robot/ --keep-taught crossarm_old/   # keep the robot's touch-ups
 crossarm convert path/to/backup.zip --karel                            # what TP cannot compute, in KAREL

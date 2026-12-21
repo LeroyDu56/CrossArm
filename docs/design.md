@@ -4,7 +4,7 @@
 
 ```
  .mod/.modx bytes ──► source.py ──► lexer.py ──► parser.py ──► nodes.Module ──► to_json.py / to_pseudo.py
-                     decode        tokens +      recursive                        (V2: mapping ──► FANUC .LS writer)
+                     decode        tokens +      recursive                        (then convert/ ──► FANUC .LS writer, below)
                      CRLF→LF       comments      descent
 ```
 
@@ -17,7 +17,7 @@
 | `rapid/parser.py` | Recursive descent, one method per rule of `docs/rapid_grammar_v1.ebnf`. |
 | `rapid/to_json.py` | Generic dataclass → JSON serialiser. |
 | `rapid/to_pseudo.py` | Readable listing with source line numbers. |
-| `cli.py` | `crossarm parse`, `crossarm stats`. |
+| `cli.py` | The commands: `parse`, `stats`, `convert`, `diagnose`, `anonymize`, `kit`, `diff`, `fleet`. |
 
 ## Decisions
 
@@ -62,13 +62,13 @@ same line. Comments inside a skipped construct stay in its raw text.
   `$CROSSARM_RAPID_CORPUS` (default `./abb`, git-ignored) and asserts zero
   syntax errors; it is skipped when no corpus is present.
 
-## V2: conversion to FANUC TP
+## Conversion to FANUC TP
 
 ```
  nodes.Module(s) ──► convert/values.py ──► convert/translate.py ──► fanuc/tp.Program ──► fanuc/ls_writer.py ──► .LS
                      static evaluation     one PROC -> one TP        TP model              byte-exact layout
                      of RAPID data         program + notes           (lines + /POS)
-                                                    └──► convert/report.py ──► crossarm_report.md
+                                                    └──► convert/report.py ──► crossarm_report.md / .html
 ```
 
 | File | Role |
@@ -78,7 +78,8 @@ same line. Comments inside a skipped construct stay in its raw text.
 | `convert/config.py` | Conversion settings and the JSON mapping file (registers, I/O, frames, speeds and zones). |
 | `convert/motion.py` | RAPID speeds and zones to FANUC ones, from the profile measured on both robots. |
 | `convert/translate.py` | Statement-by-statement translation, number allocation, TODO/warning notes. |
-| `convert/report.py` | Markdown report for the integrator. |
+| `convert/report.py`, `convert/html_report.py` | The report for the integrator, in Markdown and as an offline HTML page. |
+| `pipeline.py` | Backup, `.zip` or files detected, one conversion per task, the output folder. |
 | `fanuc/tp.py`, `fanuc/ls_writer.py` | TP program model and `.LS` text layout. |
 
 ### Decisions

@@ -3,6 +3,10 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
+## Unreleased
+
+- Docs: the design notes name every command and the HTML report; the user guide shows `convert --routine`.
+
 ## 1.17.0 — 2026-12-21
 
 A standard library shared by several cells, converted once: `crossarm kit`, `convert --kit` and `crossarm fleet`

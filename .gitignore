@@ -16,7 +16,6 @@ dist/
 
 
 # Drop folder for files exchanged during development (ROBOGUIDE exports, screenshots).
-/awnser/
 
 # Local working notes.
 /CLAUDE.md
