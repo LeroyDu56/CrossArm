@@ -39,7 +39,7 @@ Changelog = "https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md"
 Issues = "https://github.com/LeroyDu56/CrossArm/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff"]
+dev = ["pytest>=8", "pytest-xdist", "ruff"]
 
 [project.scripts]
 crossarm = "crossarm.cli:main"

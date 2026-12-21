@@ -6,14 +6,15 @@
     python tools/check.py           pytest -q, ruff check, corpus_snapshot check (local test corpus)
     python tools/check.py --real    the same, plus the snapshot of local/real_world when it is there
     python tools/check.py --fast    pytest and ruff only
-    python tools/check.py --real --bg check    in the background (python tools/bg.py wait check: ~3 min)
+    python tools/check.py --real --bg check    in the background (python tools/bg.py wait check: ~2 min)
 
-The three run side by side. Each one's full output goes to local/logs/<name>.log (overwritten every
+The three run side by side, and the tests are shared between processes when pytest-xdist is installed. Each one's full output goes to local/logs/<name>.log (overwritten every
 run): read it there when a line says FAIL, rather than running the command again.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -36,9 +37,17 @@ def _ruff() -> list[str]:
     return [exe] if exe else [sys.executable, "-m", "ruff"]
 
 
+def _workers() -> list[str]:
+    """Half the processors run the tests, one test file at a time each: the other steps need room too."""
+    count = min(8, (os.cpu_count() or 1) // 2)
+    if count < 2 or importlib.util.find_spec("xdist") is None:
+        return []
+    return ["-n", str(count), "--dist", "loadfile"]
+
+
 def _steps(args: list[str]) -> dict[str, list[str]]:
     steps = {
-        "pytest": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+        "pytest": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *_workers()],
         "ruff": [*_ruff(), "check", "."],
     }
     if "--fast" not in args:
