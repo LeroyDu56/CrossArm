@@ -187,7 +187,7 @@ class Since:
         """The first words: what is compared with what."""
         if self.same_backup:
             return f"Since the previous conversion ({self.when}), same RAPID files:"
-        files = f"{self.files_differ} RAPID file{'s' if self.files_differ != 1 else ''} differ"
+        files = f"{self.files_differ} RAPID file{'s' if self.files_differ != 1 else ''} differ{'s' if self.files_differ == 1 else ''}"
         return (f"The backup changed since the previous conversion ({self.when}): {files}. Figures then (other files)"
                 " and now:")  # fmt: skip
 
@@ -221,7 +221,8 @@ class Since:
         if self.changes is not None:
             what += f", {self.changes.short()}"
         lead = "Since the previous conversion" if self.same_backup else (
-            f"Backup changed ({self.files_differ} file{'s' if self.files_differ != 1 else ''} differ) since the previous"
+            f"Backup changed ({self.files_differ} file{'s' if self.files_differ != 1 else ''}"
+            f" differ{'s' if self.files_differ == 1 else ''}) since the previous"
             " conversion")  # fmt: skip
         return f"{lead}: {what}" + (f" (options differ: {'; '.join(self.options)})" if self.options else "") + "."
 

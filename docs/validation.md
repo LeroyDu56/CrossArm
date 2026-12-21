@@ -367,6 +367,12 @@ them: a constant shown with six significant digits (it runs with the value writt
 `''` listed `'...'` (the program receives an empty text). The first loads of 1.15 found one difference, now fixed: a
 remark longer than 32 characters was cut by the controller (CrossArm now writes none longer).
 
+**The commissioning pack, loaded in its own order (1.16).** `convert --pack` writes a `PACK` folder with a
+`README.txt` giving the loading order; [tools/load_all.py](../tools/load_all.py) loads a pack in that order. On the
+same controller (R-1000iA/80F, V10.10), on 2026-12-18: the pack of the assembly cell loaded 34 of 34 programs, the
+packs of the calibration modules 98 of 98 without `--karel` and 113 of 113 with it (5 KAREL programs and 108
+programs), with no refusal, no program changed by the controller and no `CALL` left without its program.
+
 **Run the way a cell starts them (1.15).** [tools/run_all.py](../tools/run_all.py) then runs a conversion: a 30 %
 speed override, a joint move home, `SETUP_FRAMES`, the registers the report asks to set, then the main program or
 another entry program, with its arguments. A `WAIT` on digital inputs is answered by simulating the inputs, as the

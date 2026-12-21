@@ -98,6 +98,14 @@ def test_a_changed_backup_says_how_many_files_differ_and_labels_the_figures():
     assert since.short().startswith("Backup changed (3 files differ) since the previous conversion: TODO 10 -> 10")
 
 
+def test_one_file_that_differs_takes_the_singular():
+    now = _summary(sources={"fingerprint": "f2", "files": {"A.mod": "1", "B.mod": "9", "C.mod": "3"}})
+    since = compare(_summary(), now)
+    assert since is not None and since.files_differ == 1
+    assert ": 1 RAPID file differs. Figures then" in since.text()
+    assert since.short().startswith("Backup changed (1 file differs) since the previous conversion")
+
+
 def test_another_backup_or_task_is_never_compared_whatever_its_name():
     other = _summary(sources={"fingerprint": "f9", "files": {"X.mod": "1", "Y.mod": "2"}})
     assert compare(_summary(), other) is None  # same backup name, no RAPID file in common

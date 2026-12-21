@@ -107,7 +107,9 @@ And the [report](tests/fixtures/fanuc/pick_and_place/crossarm_report.md) that go
 Each in the [user guide](docs/guide.md):
 [your own numbering](docs/guide.md#numbering-mapping-file-and-target-robot) (`crossarm_mapping.json`) ·
 [converting again without losing the touch-ups](docs/guide.md#converting-again-keeping-the-touch-ups)
-(`--keep-taught`) · [programs you provide](docs/guide.md#programs-you-provide) for routines TP cannot write ·
+(`--keep-taught`) · [what a second conversion changes](docs/guide.md#comparing-two-conversions-crossarm-diff)
+(`crossarm diff OLD NEW`) · [a pack for the USB stick](docs/guide.md#commissioning-pack---pack) (`--pack`) ·
+[programs you provide](docs/guide.md#programs-you-provide) for routines TP cannot write ·
 [KAREL programs](docs/guide.md#karel-programs---karel) for what TP cannot compute (`--karel`) ·
 [frames calibrated at run time](docs/guide.md#frames-and-points-the-programs-compute) ·
 [binary `.TP`](docs/guide.md#binary-tp-programs) through FANUC MakeTP ·
@@ -172,7 +174,7 @@ More questions (robtargets and `CONFIG`, numbering, supported versions, other br
 ## Documentation
 
 - [User guide](docs/guide.md): [quick start](docs/guide.md#quick-start),
-  [upgrading to 1.15](docs/guide.md#upgrading-to-115), then the reference: inputs and outputs, the full conversion table, the report, numbering and the
+  [upgrading to 1.16](docs/guide.md#upgrading-to-116), then the reference: inputs and outputs, the full conversion table, the report, numbering and the
   mapping file, programs you provide, converting again, KAREL, calibration, the tool on the flange, speeds
   and zones, FAQ and roadmap.
 - [How it was validated](docs/validation.md): a [one-page summary](docs/validation.md#summary), then every
@@ -194,7 +196,7 @@ CrossArm is published under the [Business Source License 1.1](LICENSE).
   by step (on quote, per company, valid for one year from its issue date, renewable):
   [from evaluation to a commercial licence](LICENSING.md#from-evaluation-to-a-commercial-licence) and
   [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md); contact: **enzoleroy56@gmail.com**.
-- Each released version becomes Apache 2.0 four years after it is published (v1.15.0 on 2030-12-18; every
+- Each released version becomes Apache 2.0 four years after it is published (v1.16.0 on 2030-12-21; every
   date in [LICENSING.md](LICENSING.md)). Versions published before 1.0.0 keep the licence they were published
   under. Third-party components bundled in `CrossArm.exe`: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

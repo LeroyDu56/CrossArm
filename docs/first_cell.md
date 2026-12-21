@@ -275,6 +275,17 @@ Keep the mapping file: given back, it gives the same numbers, so the new program
 Converting into the default folder writes `crossarm_<name>_2` beside the first one, and the report compares the
 two conversions ([summaries and comparison](guide.md#summaries-and-comparison-with-the-previous-conversion)).
 
+To see what the second conversion changes on the robot, program by program, compare the two output folders (or their
+`PACK` folders):
+
+```bash
+CrossArm.exe diff crossarm_ASSEMBLY_BACKUP crossarm_ASSEMBLY_BACKUP_2
+```
+
+It lists the programs added, removed and changed (lines, TODO, positions), each number of the mapping that moved with
+its two values, and the points moved or renumbered; the exit code is 0 when the two conversions are identical, 1 when
+they differ ([comparing two conversions](guide.md#comparing-two-conversions-crossarm-diff)).
+
 **Typical time:** 15 minutes.
 
 ## On the real robot: what changes

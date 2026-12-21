@@ -87,7 +87,8 @@ a RobotStudio add-in serving HTTP on 127.0.0.1:58080 is there); without it they 
 
 ```
 src/crossarm/
-  cli.py                 crossarm parse / stats / convert
+  cli.py                 crossarm parse / stats / convert / diagnose / anonymize / diff
+  pack.py, compare.py    the commissioning pack (convert --pack) and the comparison of two conversions (diff)
   app.py, gui.py         desktop application (Tkinter) and CrossArm.exe entry point
   summary.py             what the window says, in plain words (tested without a display)
   backup.py, pipeline.py backup / zip / files detection, conversion per task, output folder

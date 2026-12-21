@@ -9,6 +9,7 @@ reference below it is there to look things up, not to read in one go. What Cross
 - [Your first cell in one day](first_cell.md): the whole way, from the ABB backup to the
   programs run in ROBOGUIDE, step by step
 - [What to expect](#what-to-expect)
+- [Upgrading to 1.16](#upgrading-to-116)
 - [Upgrading to 1.15](#upgrading-to-115)
 - [Upgrading to 1.14](#upgrading-to-114)
 - [Upgrading to 1.13](#upgrading-to-113)
@@ -108,6 +109,29 @@ Measured, it stays within 4 mm.
   ([speeds and zones](#speeds-and-zones)).
 
 How each figure was measured: [validation.md](validation.md).
+
+## Upgrading to 1.16
+
+A mapping file written by an earlier version is read as before (no key is added, removed or redefined), and the
+command line keeps its options. No conversion changed: a program converted again with 1.16 comes out as with 1.15.
+What 1.16 adds:
+
+- **`convert --pack`** (the **Commissioning pack** box of the window) writes a `PACK` folder next to the
+  programs: the programs in the order the robot loads them, with a one-page `README.txt` and the commissioning
+  checklist as a page of its own ([commissioning pack](#commissioning-pack---pack)). Without it the output is
+  unchanged.
+- **`crossarm diff OLD NEW`** compares two conversions program by program
+  ([comparing two conversions](#comparing-two-conversions-crossarm-diff)); the report's "Since the previous
+  conversion" now lists the programs changed.
+- **`convert` prints each task's verdict** (ready, workable, not ready) and, when it is not workable, the path to
+  workable, as the window does.
+- **`--keep-taught`:** the programs of a task folder of an earlier output of several tasks, or of a commissioning
+  pack, given on their own, are no longer taken for the robot's programs (given before the robot's, their
+  theoretical points hid the touch-ups). *What to do:* nothing, unless you gave such a folder first to get the
+  touch-ups back: give the robot's programs, as before.
+- **The window:** the **Commissioning pack** box next to **Convert**, and the text of the licence dialog, which
+  now points to [the way from the evaluation copy to a commercial licence](../LICENSING.md#from-evaluation-to-a-commercial-licence).
+- The count in "N RAPID files differ" now agrees in the singular ("1 RAPID file differs").
 
 ## Upgrading to 1.15
 
@@ -327,6 +351,8 @@ crossarm convert path/to/backup.zip --map mapping.json                 # pin you
 crossarm convert path/to/backup.zip --tp-robot path/to/Robot_1         # binary .TP too, made by FANUC MakeTP
 crossarm convert new_backup.zip --keep-taught robot/ --keep-taught crossarm_old/   # keep the robot's touch-ups
 crossarm convert path/to/backup.zip --karel                            # what TP cannot compute, in KAREL
+crossarm convert path/to/backup.zip --pack                             # + a PACK folder for the USB stick
+crossarm diff crossarm_old crossarm_new                                # two conversions, program by program
 crossarm-gui                                                           # the desktop window
 crossarm parse   tests/fixtures/rapid/pick_and_place.mod              # RAPID AST as a readable listing
 crossarm stats   backup/RAPID                                          # parser coverage report
@@ -336,9 +362,10 @@ crossarm anonymize path/to/backup.zip                                  # anonymi
 
 `CrossArm.exe` takes the same commands without opening its window: `CrossArm.exe convert <backup> [options]`,
 `CrossArm.exe parse ...`, `CrossArm.exe stats ...`, `CrossArm.exe diagnose ...`, `CrossArm.exe anonymize ...`,
-`CrossArm.exe --help`, `CrossArm.exe --version`, with the
+`CrossArm.exe diff ...`, `CrossArm.exe --help`, `CrossArm.exe --version`, with the
 same output and exit codes (0; 1 when a RAPID file has syntax errors; 2 for a usage error or an input that cannot
-be read; 3 for a CrossArm internal error, its details saved in `crossarm_error.txt`: please send that file).
+be read; 3 for a CrossArm internal error, its details saved in `crossarm_error.txt`: please send that file;
+`diff` gives 0 for two identical conversions, 1 for different ones, 2 for a folder that is not a CrossArm output).
 Without arguments,
 or given files dropped on its icon, it opens the window. A `.bat` script waits for it and reads its exit code
 (`%ERRORLEVEL%`); at a cmd prompt use `start /wait CrossArm.exe convert ...`, and in PowerShell
@@ -352,6 +379,56 @@ the input: what CrossArm understood and converted, as counts only (no name, comm
 backup). `crossarm anonymize BACKUP` writes `crossarm_anonymized.zip`, a copy of the backup that converts the
 same, every name and text replaced, comments removed and positions moved. Nothing is sent anywhere: you read the
 files and decide whether to send them. Options, contents and limits: [docs/diagnostic.md](diagnostic.md).
+
+### Commissioning pack (--pack)
+
+`--pack` (the **Commissioning pack** box of the window, next to **Convert**) also writes `PACK` in the output
+folder: a copy of the programs to put on a USB stick, in the order the robot loads them, so that nothing has to
+be sorted by hand:
+
+```
+PACK/
+  README.txt            one page: the verdict of each task, the robot options needed, the loading order, what to set
+  CHECKLIST.html        the commissioning checklist, to tick in a browser or print (CHECKLIST_<task>.html per task)
+  crossarm_pack.json    the same order, for tools
+  1_KAREL/              with --karel: CrossArm's KAREL programs (.pc, or .kl and the ktrans command)
+  2_SETUP/              SETUP_FRAMES, run once before the rest
+  3_PROGRAMS/           the programs (.LS, the .TP beside each with --tp); one folder per task when there are several
+```
+
+The folders are numbered in loading order; a step with nothing to load is left out and the next ones renumbered.
+`README.txt` names the robot options the programs need (ASCII Upload R507 for `.LS`, the KAREL option R632 with
+`--karel`, Remote TCP J624) and the registers, frames and signals to set before running. The output folder is
+unchanged by `--pack`; without it nothing is written. Step by step:
+[your first cell in one day](first_cell.md#6-load-the-pack-in-roboguide). Loaded in that order on a FANUC
+controller in ROBOGUIDE, the packs of the test corpus gave no refusal and no `CALL` left without its program
+([validation](validation.md#10-every-program-of-the-test-corpus-loaded)).
+
+### Comparing two conversions (crossarm diff)
+
+`crossarm diff OLD NEW` compares two CrossArm output folders (or their `PACK` folders), program by program: what
+the second conversion changes on the robot compared with the first. Nothing is written.
+
+```
+Task files: programs 1 changed, 3 identical (1 RAPID file differs)
+  ~ PICK: 1 position (P[n]) changed
+  numbering: unchanged
+  points: 1 new, 1 gone
+Different.
+```
+
+- **Programs** added, removed, renamed and changed (lines added and removed, TODO then and now, positions
+  changed), for each task of an output of several tasks;
+- **numbering** (`crossarm_mapping.json`): a key whose number changed is named with its two values;
+- **points** (`crossarm_points.json`), by the RAPID they come from: moved (and by how much) or renumbered;
+- CrossArm's KAREL programs, added, removed or changed.
+
+Not compared: the dates, the sizes, the licence mark the programs start with, and the RAPID line a `!TODO` remark
+names (a line added above it moves it): converting the same backup twice gives no difference. Exit code 0 when
+identical, 1 when different, 2 for a usage error or a folder that is not a CrossArm output. By default each task
+lists its first 30 lines; `--all` lists every change. The report's "Since the previous conversion"
+([summaries and comparison](#summaries-and-comparison-with-the-previous-conversion)) gives the same programs
+changed when converting again.
 
 ### Binary .TP programs
 
@@ -823,7 +900,8 @@ Converting again compares with the previous conversion of the same input: CrossA
 `crossarm_summary.json` of the output folder, or else of the latest `crossarm_<name>` folder next to the
 input, before writing anything. The analysis (HTML and `.md`), the summary, the log and the window then
 give the TODO, the warnings and the share converted then and now, the causes gone and new, and the
-options that differ. The RAPID files decide, never the folder's name: when some of them changed, the
+options that differ, and the programs changed (the same comparison as
+[`crossarm diff`](#comparing-two-conversions-crossarm-diff)). The RAPID files decide, never the folder's name: when some of them changed, the
 comparison says how many differ and labels its figures accordingly; a conversion with no RAPID file in
 common, or of another task, is not compared. An older output folder, without `crossarm_summary.json`, is
 not compared either.
@@ -1178,6 +1256,12 @@ the `.LS` format as FANUC controllers and current ROBOGUIDE versions export it. 
 were measured against an IRB 6700 on an M-20iD/25, an R-2000iC/190S and an R-1000iA/80F; other
 models should be checked in ROBOGUIDE.
 
+### What changes when I upgrade to 1.16?
+No conversion changed. `convert --pack` writes a commissioning pack, `crossarm diff` compares two conversions,
+`convert` prints each task's verdict, and `--keep-taught` no longer takes a task folder or a pack given on its own
+for the robot's programs. Mapping files and the command line keep working. What to do:
+[upgrading to 1.16](#upgrading-to-116).
+
 ### What changes when I upgrade to 1.15?
 A `TPWrite` value known at conversion time is written into the `MESSAGE`; with `--karel`, one known at run time is
 shown on the USER screen by CrossArm's KAREL program `CA_TPWRITE`; remarks are held to the 32 characters the
@@ -1248,7 +1332,8 @@ tools built by FUNCs from records, a stationary tool with a work object the robo
 cycles ended from a `TRAP` (with `--karel`), waits for the robot to stand still, calibration routines given the
 tool to set, FUNCs giving a text, and the path from a not ready conversion to a workable one. Done in 1.15: every program
 of the test corpus loaded in full and run on a FANUC controller in ROBOGUIDE, and `TPWrite` showing a value
-(known at conversion time, or at run time with `--karel`). Sockets are
+(known at conversion time, or at run time with `--karel`). Done in 1.16: a commissioning pack for the USB stick,
+`crossarm diff` between two conversions, and [a first cell in one day](first_cell.md). Sockets are
 not planned: a routine using them can be replaced by a program the integrator writes
 (`external_routines`). Further out: other brands behind the same program model (KUKA KRL, Yaskawa INFORM).
 

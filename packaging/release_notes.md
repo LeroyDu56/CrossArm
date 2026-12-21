@@ -1,19 +1,21 @@
-## CrossArm 1.15.0
+## CrossArm 1.16.0
 
 CrossArm converts ABB robot programs written in RAPID into FANUC TP programs (`.LS`), with a report of
 everything left to review before commissioning.
 
-**What 1.15 changes:** proof on the controller, and `TPWrite` showing a value.
+**What 1.16 changes:** from the converted programs to a cell running. No conversion changed.
 
-- **Every program of the test corpus loaded and run** on a FANUC controller in ROBOGUIDE (R-1000iA/80F): the
-  four backups, with and without `--karel`, load in full with no refusal, read back as written, every `CALL`
-  finding its program; run the way a cell starts them, the stops left are the cell's (I/O it lacks, points out of
-  this robot's reach), not the programs'. What it found is fixed: remarks are held to the 32 characters the
-  controller keeps; a point on J6 = 180 moved to with a tool kept in a bank register gets the right turn.
-- **`TPWrite` showing a value:** a value known at conversion time is written into the `MESSAGE`; with `--karel`
-  (KAREL option R632), one known at run time is shown on the USER screen by CrossArm's new KAREL program
-  `CA_TPWRITE`, numbers as RAPID writes them. Measured on ROBOGUIDE and RobotStudio.
-- **All 51 controller probes run again** for this version. No mapping key added, removed or redefined.
+- **Commissioning pack:** `convert --pack` (the **Commissioning pack** box of the window) writes a `PACK` folder to
+  copy to a USB stick: the programs in the order the robot loads them, with a one-page `README.txt` (verdict,
+  robot options needed, what to set before running) and the commissioning checklist as a page of its own.
+- **`crossarm diff OLD NEW`:** two conversions compared program by program (programs added, removed and changed,
+  numbers renumbered, points moved), and listed in the report when converting again.
+- **[Your first cell in one day](https://github.com/LeroyDu56/CrossArm/blob/main/docs/first_cell.md):** a
+  step-by-step guide from the ABB backup to the programs run in ROBOGUIDE; `convert` now prints each task's verdict.
+- **Licence:** [from the evaluation copy to a commercial licence](https://github.com/LeroyDu56/CrossArm/blob/main/LICENSING.md#from-evaluation-to-a-commercial-licence)
+  on one page. The terms themselves are unchanged.
+- No mapping key added, removed or redefined; `--keep-taught` no longer takes a task folder or a pack given on its
+  own for the robot's programs.
 
 Full list: [CHANGELOG](https://github.com/LeroyDu56/CrossArm/blob/main/CHANGELOG.md).
 
@@ -25,7 +27,7 @@ test corpus, written for testing; the rest is marked `!TODO` with its cause
 
 **Licence:** free for evaluation and other non-production use; production use needs a commercial licence:
 **enzoleroy56@gmail.com** ([LICENSING.md](https://github.com/LeroyDu56/CrossArm/blob/main/LICENSING.md)).
-Business Source License 1.1; this version becomes Apache 2.0 on 2030-12-18. `python_license.txt` covers the
+Business Source License 1.1; this version becomes Apache 2.0 on 2030-12-21. `python_license.txt` covers the
 Python runtime bundled in the executable.
 
 **Download `CrossArm.exe`**: Windows 10/11, nothing to install, runs offline. Drop a backup on its icon,

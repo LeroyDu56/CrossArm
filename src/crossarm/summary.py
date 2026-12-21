@@ -147,7 +147,7 @@ def describe_since(run: RunOutput) -> list[str]:
     changed = sum(s.files_differ for s in compared)
     options = list(dict.fromkeys(option for s in compared for option in s.options))
     lead = ("Since the previous conversion" if not changed else
-            f"Backup changed ({plural(changed, 'file')} differ) since the previous conversion")  # fmt: skip
+            f"Backup changed ({plural(changed, 'file')} differ{'s' if changed == 1 else ''}) since the previous conversion")  # fmt: skip
     programs = ""
     if all(s.changes is not None for s in compared):  # the programs compared one by one (crossarm.compare)
         moved = sum(len(s.changes.changes) for s in compared)

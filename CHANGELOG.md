@@ -3,7 +3,18 @@
 All notable changes to CrossArm, the ABB RAPID to FANUC TP converter. Dates are release dates;
 downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/releases).
 
-## Unreleased
+## 1.16.0 — 2026-12-21
+
+From the converted programs to a cell running: a commissioning pack for the USB stick, a comparison of two
+conversions, a step-by-step guide, and the way from the evaluation copy to a commercial licence on one page. No
+conversion changed: the test corpus stays at 87 %, 93 % and 91 %, 88 % for the calibration modules as they stood
+until 1.13 (the edge-case modules added since 1.14 are counted apart: 63 %; 78 % all together); public open-source
+programs, about 65 %. The 51 controller probes of 1.15.0 were not run again: no form of TP instruction is new.
+
+**Upgrading:** nothing to do. No mapping key is added, removed or redefined and no program converted again
+differs. `--pack`, `crossarm diff` and the verdict printed by `convert` are additions; `--keep-taught` no longer
+takes a task folder or a commissioning pack given on its own for the robot's programs (give the robot's programs, as
+before); the count in "N RAPID files differ" now agrees in the singular. The diagnostic stays schema 4.
 
 - `convert --pack` (and the "Commissioning pack" box of the window): a `PACK` folder to copy to a USB stick, the
   programs in the order the robot loads them (KAREL programs, SETUP_FRAMES, the programs of each task, the `.TP`
