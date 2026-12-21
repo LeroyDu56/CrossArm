@@ -77,3 +77,17 @@ def test_any_field_may_change_otherwise(procs):
     assert "tooldata" not in found.type_fields
     assert found.where(("TGUN", "TFRAME", "TRANS", "Z"), "tooldata") is not None
     assert any("changed by the programs" in m for m in todo_in_main(procs))
+
+
+def test_a_tool_built_from_one_whose_load_is_set_by_name_says_why_it_is_not_known():
+    func = """FUNC tooldata Longer(tooldata tFrom,num dz)
+    VAR tooldata tOut;
+    tOut:=tFrom;
+    tOut.tframe.trans.z:=tOut.tframe.trans.z+dz;
+    RETURN tOut;
+ENDFUNC"""
+    source = module(LOOP + "\n" + func).replace("SetLoads 3;", "SetLoads 3;\ntCup:=Longer(tGun,20);")
+    result = convert([parse_module(source)], ConversionConfig(timestamp=STAMP), sources={"M": source})
+    found = [n.message for n in result.notes if n.kind == "TODO" and n.program == "MAIN"]
+    assert found and all("Hole(" not in m and "is not a value" not in m for m in found), found
+    assert any("'tGun.tload' is changed by the programs" in m for m in found), found

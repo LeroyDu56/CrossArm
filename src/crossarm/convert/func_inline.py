@@ -98,6 +98,8 @@ def literal(value: Any, span: n.Span) -> n.Expr:
         return n.String(span, value)
     if isinstance(value, list):
         return n.Aggregate(span, tuple(literal(v, span) for v in value))
+    if isinstance(value, Hole):  # a field not known now: why, as reading it says
+        raise value.error()
     raise Unresolvable(f"{value!r} is not a value")
 
 

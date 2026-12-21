@@ -16,6 +16,8 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
 - `RelTool()` turned about one axis alone by a value known at run time only (`\Rz:=nAngle`): that W, P or R set in
   the `Tool_Offset` register, the two others 0 (measured on ROBOGUIDE, -105 to 210 degrees). Turns about more than
   one axis at run time stay TODO.
+- A tool built by a FUNC from a tool whose load changes at run time says why it is not known (the TODO showed an
+  internal value).
 
 ## 1.16.1 — 2026-12-21
 
