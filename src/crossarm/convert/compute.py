@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from crossarm.convert.data_by_name import fields_written
 from crossarm.convert.handlers import body as handler_body
 from crossarm.convert.values import (
     PREDEFINED_SPEEDS,
@@ -267,6 +268,9 @@ class Written:
     # SetDataVal with a name computed at run time: any data of that type may change (lower-case type -> where);
     # `everything` when not even the type is known.
     types: dict[str, str] = field(default_factory=dict)
+    # the upper-case fields of that type they may change, when only some: the value written is the data GetDataVal
+    # read from the same name, some of its fields changed (crossarm.convert.data_by_name); a type not here: all
+    type_fields: dict[str, frozenset[str]] = field(default_factory=dict)
     everything: str = ""
     # Upper-case names the programs read somewhere (an expression, a move, an argument, RAPID CrossArm does not
     # read); data read by a name computed at run time (GetDataVal): of these lower-case types, or of any type
@@ -289,11 +293,21 @@ class Written:
         `type_name`: the data's type, for the instructions that change data by its type and a computed name."""
         if self.everything:
             return self.everything
-        if type_name in self.types:
-            return self.types[type_name]
+        if (where := self.by_type(type_name, path)) is not None:
+            return where
         for written, where in self.places.get(path[0], ()):
             if _overlap(written, path):
                 return where
+        return None
+
+    def by_type(self, type_name: str | None, path: tuple[str, ...]) -> str | None:
+        """Where a SetDataVal with a name computed at run time may change this part of a data of that type; None:
+        nowhere (no such SetDataVal, or one changing other fields only)."""
+        if type_name not in self.types:
+            return None
+        fields = self.type_fields.get(type_name)
+        if fields is None or len(path) < 2 or path[1] in fields or path[1] == "{}":
+            return self.types[type_name]
         return None
 
     @classmethod
@@ -302,6 +316,7 @@ class Written:
         modules = list(modules)
         written = cls()
         calls = Calls(modules)
+        effects = Effects(modules)
         declared = {d.name.upper() for m in modules for d in m.declarations}
 
         def changed_args(name: str, args: tuple[n.Arg, ...], where: str, builtin_safe: frozenset[str]) -> None:
@@ -312,7 +327,7 @@ class Written:
             for call in _function_calls(stmt):
                 changed_args(call.name, call.args, where, PURE_FUNCTIONS)
 
-        def by_name(stmt: n.ProcCall, where: str, local_types: dict[str, str]) -> None:
+        def by_name(stmt: n.ProcCall, where: str, local_types: dict[str, str], routine: n.Routine) -> None:
             """SetDataVal / SetAllDataVal: data named by a string, of the type of the value given."""
             positional = [a.value for a in stmt.args if a.name is None]
             first, value = (positional[0], positional[-1]) if len(positional) >= 2 else (None, None)
@@ -324,17 +339,26 @@ class Written:
                 type_name = local_types.get(value.name.upper()) or types.get(value.name.upper())
             if type_name is None:
                 written.everything = f"{stmt.name} in {where} can change any data"
+                return
+            fields = fields_written(routine, stmt, effects.of) if stmt.name.upper() == "SETDATAVAL" else None
+            if fields is not None and (type_name not in written.types or type_name in written.type_fields):
+                written.type_fields[type_name] = written.type_fields.get(type_name, frozenset()) | fields
+                part = f" ({', '.join(sorted(f.lower() for f in written.type_fields[type_name]))})"
+                written.types[type_name] = f"{stmt.name} in {where} can change any {type_name}{part}"
             else:
+                written.type_fields.pop(type_name, None)
                 written.types.setdefault(type_name, f"{stmt.name} in {where} can change any {type_name}")
+                if fields is None and " (" in written.types[type_name]:  # all its fields now
+                    written.types[type_name] = f"{stmt.name} in {where} can change any {type_name}"
 
-        def statements(stmts: Iterable[n.Stmt], place: str, local_types: dict[str, str]) -> None:
+        def statements(stmts: Iterable[n.Stmt], place: str, local_types: dict[str, str], routine: n.Routine) -> None:
             for stmt in walk_statements(stmts):
                 where = f"{place} l.{stmt.span.line}"
                 if isinstance(stmt, n.Assign):
                     written.add(path_of(stmt.target), where, stmt.value)
                 elif isinstance(stmt, n.ProcCall):
                     if stmt.name.upper() in ("SETDATAVAL", "SETALLDATAVAL"):
-                        by_name(stmt, where, local_types)
+                        by_name(stmt, where, local_types, routine)
                     changed_args(stmt.name, stmt.args, where, READ_ONLY_PROCS)
                 elif isinstance(stmt, n.Unsupported) and stmt.kind not in _NOT_DATA:
                     raw(stmt.raw, where)
@@ -352,13 +376,13 @@ class Written:
                 place = f"{module.name}.{routine.name}"
                 local_types = {p.name: p.type for g in parse_params(routine.params) or [] for p in g}
                 local_types |= {s.name.upper(): s.type_name.lower() for s in routine.body if isinstance(s, n.DataDecl)}
-                statements(routine.body, place, local_types)
+                statements(routine.body, place, local_types, routine)
                 for handler in routine.handlers:
                     stmts = handler_body(handler)
                     if stmts is None:
                         raw(handler.raw, f"{place} l.{handler.span.line}")
                     else:
-                        statements(stmts, place, local_types)
+                        statements(stmts, place, local_types, routine)
         _reads(written, modules)
         return written
 
@@ -1089,7 +1113,7 @@ class Computer:
         decl = self.symbols.get_global(path[0])
         written = self.written
         if decl is None or decl.dims or decl.init is None or decl.type_name.lower() not in FRAME_RECORDS \
-                or written.everything or decl.type_name.lower() in written.types:  # fmt: skip
+                or written.everything or written.by_type(decl.type_name.lower(), path) is not None:  # fmt: skip
             return False
         writes = [p for p, _ in written.places.get(path[0], ()) if _overlap(p, path)]
         if not writes or any(p not in (path, path[:1]) for p in writes):
