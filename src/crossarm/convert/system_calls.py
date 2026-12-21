@@ -40,6 +40,8 @@ def called_from_system(c: "Converter", selected: list[tuple[n.Module, n.Routine]
             if key in done or key not in by_name or key in c.move_routines or key in c.externals:
                 continue  # a move routine's calls are written as its move, not as a CALL; a provided one's,
                 # as a CALL to the integrator's program
+            if key in c.config.signature_only:
+                continue  # known by its signature only (crossarm kit: a routine of the cell): called, not written
             done.add(key)
             module, routine = by_name[key]
             if c._skip_reason(routine, c.signatures.get(key)):

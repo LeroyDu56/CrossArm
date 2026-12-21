@@ -189,6 +189,9 @@ class ConversionConfig:
     task: str | None = None
     mapping_folder: str = ""
     programs_elsewhere: frozenset[str] = frozenset()
+    # (not in the mapping file) Routines given by their signature only, upper case (crossarm kit: a routine of the
+    # cell the library calls, which each cell writes its own way): called by their program name, never written.
+    signature_only: frozenset[str] = frozenset()
 
     timestamp: datetime = field(default_factory=lambda: datetime.now().replace(microsecond=0))
 

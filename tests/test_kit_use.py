@@ -270,3 +270,57 @@ def test_a_large_library_says_the_room_it_uses_and_its_todo_for_lack_of_room_apa
     assert data["todo_for_capacity"] == data["todo_by_cause"]["more numbers used than the controller holds"]
     readme = (tmp_path / "kit" / "README.txt").read_text("utf-8")
     assert "SR: 25 of 25 used, full" in readme and "only for lack of room on the controller" in readme
+
+
+# --- routines of the cell the library calls -----------------------------------------------------------------
+
+LIBRARY_CALLING_THE_CELL = LIBRARY.replace("""    FUNC num LibTwice""", """    PROC LibEnd()
+        LibCount;
+        CellDone nLibCount;
+    ENDPROC
+
+    FUNC num LibTwice""")
+CELL_DONE = """MODULE CellHook
+    PROC CellDone(num nCount)
+        IF nCount>2 SetDO doLibDone,0;
+    ENDPROC
+ENDMODULE
+"""
+CALLS_END = CALLS_CHECK.replace("        LibCheck;\n", "        LibEnd;\n")
+
+
+def test_a_routine_of_the_cell_the_library_calls_is_called_and_never_written_in_the_kit(tmp_path):
+    made = kit.make([backup(tmp_path / "A", LIBRARY_CALLING_THE_CELL, {"CellHook.mod": CELL_DONE})], tmp_path / "kit",
+                    log=QUIET)  # fmt: skip
+    end = next(r for r in made.routines if r.name == "LibEnd")
+    assert end.status == kit.WRITTEN and end.todo == []
+    assert any("CALL CELLDONE(" in line for line in (tmp_path / "kit" / end.file).read_text("ascii").splitlines())
+    assert not (tmp_path / "kit" / "PROGRAMS" / "CELLDONE.LS").exists()
+    data = kit.read(tmp_path / "kit")
+    assert data["cell_routines"] == [{"name": "CellDone", "program": "CELLDONE", "parameters": "num nCount",
+                                      "called_by": ["LibBase.LibEnd"], "read_from": "CellHook"}]  # fmt: skip
+    entry = next(e for e in data["numbering"]["programs"] if e["key"] == "CellDone")
+    assert entry["kind"] == "cell routine" and entry["name"] == "CELLDONE"
+    assert "not in the backup" not in (tmp_path / "kit" / "README.txt").read_text("utf-8")
+
+
+def test_a_cell_writing_the_routine_takes_the_caller_and_a_cell_without_it_is_told(tmp_path):
+    kit.make([backup(tmp_path / "A", LIBRARY_CALLING_THE_CELL, {"CellHook.mod": CELL_DONE})], tmp_path / "kit",
+             log=QUIET)  # fmt: skip
+    other_hook = CELL_DONE.replace("IF nCount>2 SetDO doLibDone,0;", "SetDO doLibDone,1;")
+    cell = backup(tmp_path / "B", LIBRARY_CALLING_THE_CELL, {"CellMain.mod": CALLS_END, "CellHook.mod": other_hook})
+    convert(cell, tmp_path / "with", tmp_path / "kit")
+    summary = json.loads((tmp_path / "with" / "TASK1" / "crossarm_summary.json").read_text("utf-8"))
+    assert "LibBase.LibEnd" not in summary["kit"]["converted_here"] and summary["kit"]["cell_routines_missing"] == []
+    assert (tmp_path / "with" / "TASK1" / "CELLDONE.LS").exists()  # the cell's own, written by the cell
+    lacking = backup(tmp_path / "C", LIBRARY_CALLING_THE_CELL, {"CellMain.mod": CALLS_END})
+    lines: list[str] = []
+    out = convert(lacking, tmp_path / "without", tmp_path / "kit", lines=lines)
+    summary = json.loads((tmp_path / "without" / "TASK1" / "crossarm_summary.json").read_text("utf-8"))
+    assert summary["kit"]["cell_routines_missing"] == ["CellDone"]
+    assert "LibBase.LibEnd" in summary["kit"]["converted_here"]
+    notes = out.tasks[0].result.notes
+    assert any(n.kind == "WARNING" and "CellDone(num nCount), a routine each cell writes" in n.message for n in notes)
+    assert any(n.kind == "TODO" and "CellDone" in n.message for n in notes)
+    assert any("CellDone, a routine each cell writes, is not in this cell" in line for line in lines)
+    assert "CALL CELLDONE" not in (tmp_path / "without" / "TASK1" / "LIBEND.LS").read_text("ascii")

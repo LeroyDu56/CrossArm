@@ -29,6 +29,9 @@ downloads are on the [releases page](https://github.com/LeroyDu56/CrossArm/relea
   a conflict is said, the cell never renumbered), and each routine whose RAPID is the kit's and which converts into
   the kit's program is written as the kit's file (completed by hand or not), its TODO the kit's. A routine that
   differs from the kit, or converts otherwise in the cell, is said and converted with the cell.
+- A routine of the cell the library calls (each cell writes its own, `CellCycleDone` say) is called by name in the
+  kit's programs and listed in `crossarm_kit.json` (`cell_routines`), never written into the kit nor left TODO; a
+  cell converted with `--kit` that does not declare it is told, and that call stays TODO.
 
 ## 1.16.1 — 2026-12-21
 

@@ -21,6 +21,10 @@ The kit (crossarm.kit) converted the library once. A cell converted with it:
 
 A routine of the kit the cell does not call writes nothing. The library's modules stay read by the cell (its data,
 its FUNC worked out at the calls): only the programs of the routines taken are replaced.
+
+A routine of the cell the library calls (crossarm_kit.json "cell_routines": each cell writes its own) is the cell's
+program, named as the kit's programs call it; a cell that declares none is told (a warning on the library's routine
+calling it, whose call stays TODO), never left with a CALL to a program nobody writes.
 """
 
 import json
@@ -99,6 +103,7 @@ class Use:
     differ: list[str] = field(default_factory=list)  # MODULE.ROUTINE: RAPID not the kit's, converted with the cell
     converted_here: list[tuple[str, str]] = field(default_factory=list)  # (MODULE.ROUTINE, why): same RAPID
     kit_notes: list[Note] = field(default_factory=list)  # the notes of the programs taken: the kit's
+    missing: list[tuple[str, list[str]]] = field(default_factory=list)  # cell routines the cell lacks, their callers
 
     @property
     def kit_todo(self) -> int:
@@ -252,9 +257,31 @@ def take(result: ConversionResult, kit: Kit, modules: list[n.Module], conflicts:
         left = sum(1 for line in program.lines if isinstance(line, Instruction) and line.text.startswith("!TODO"))
         use.taken.append(Taken(name, program.name, str(entry["file"]), int(entry.get("todo", 0)), left))
         taken_programs.add(info.program.name.upper())
+    _missing_cell_routines(result, kit, modules, use)
     use.kit_notes = [note for note in result.notes if note.program.upper() in taken_programs]
     result.notes[:] = [note for note in result.notes if note.program.upper() not in taken_programs]
     return use
+
+
+def _missing_cell_routines(result: ConversionResult, kit: Kit, modules: list[n.Module], use: Use) -> None:
+    """The routines of the cell the kit's programs call that this cell does not declare, for the library's routines
+    it converts: said on each caller (its call stays TODO, its program is the cell's: converted otherwise)."""
+    declared = {r.name.upper() for m in modules for r in m.routines}
+    programs = {f"{info.module}.{info.routine}".upper(): info.program.name for info in result.programs if info.routine}
+    for entry in kit.data.get("cell_routines", []):
+        name = str(entry.get("name", ""))
+        if not name or name.upper() in declared:
+            continue
+        callers = [str(c) for c in entry.get("called_by", []) if str(c).upper() in programs]
+        if not callers:
+            continue  # the library's routines calling it are not converted in this cell
+        use.missing.append((name, callers))
+        for caller in callers:
+            result.notes.append(Note(programs[caller.upper()], None, "WARNING",
+                                     f"kit {kit.name}: {caller} calls {name}({entry.get('parameters', '')}), a routine"
+                                     " each cell writes (the kit's programs call it"
+                                     f" {entry.get('program')}): this cell declares none, the call stays TODO",
+                                     Blocker.MISSING))  # fmt: skip
 
 
 def _not_taken(entry: dict, program: Program, kit: Kit) -> str:
@@ -314,6 +341,7 @@ def summary(use: Use) -> dict[str, object]:
         "routines_differing": use.differ,
         "converted_here": [name for name, _ in use.converted_here],
         "numbering_conflicts": len(use.conflicts),
+        "cell_routines_missing": [name for name, _ in use.missing],
     }
 
 
@@ -325,6 +353,9 @@ def log_lines(task: str, use: Use) -> list[str]:
                    f" {', '.join(use.differ)}")  # fmt: skip
     for name, why in use.converted_here:
         out.append(f"  {task}: kit: {name} (the kit's RAPID) {why}")
+    for name, callers in use.missing:
+        out.append(f"  {task}: kit: {name}, a routine each cell writes, is not in this cell ({', '.join(callers)}"
+                   " calls it: TODO)")  # fmt: skip
     for conflict in use.conflicts:
         out.append(f"  {task}: kit numbering conflict: {conflict.text()}")
     for remark in use.kit.remarks:
@@ -347,6 +378,10 @@ def report_section(use: Use) -> str:
     if use.converted_here:
         out.append(f"- **{_plural(len(use.converted_here), 'routine')} with the kit's RAPID converted otherwise here**:")
         out += [f"  - `{name}`: {why}." for name, why in use.converted_here]
+    if use.missing:
+        out.append(f"- **{_plural(len(use.missing), 'routine')} each cell writes missing in this cell** (the library"
+                   " calls it, the call stays TODO):")  # fmt: skip
+        out += [f"  - `{name}`, called by {', '.join(f'`{c}`' for c in callers)}." for name, callers in use.missing]
     out.append(f"- **{_plural(len(use.conflicts), 'numbering conflict')}** between this cell's mapping file and the kit"
                + (" (the cell's numbers kept):" if use.conflicts else "."))  # fmt: skip
     out += [f"  - `{conflict.text()}`" for conflict in use.conflicts]

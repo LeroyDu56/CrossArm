@@ -10,7 +10,8 @@ own, so that the cells using it can take its programs and its numbering as they 
     crossarm_kit_<name>/
       README.txt          what the kit holds and why: its modules, those refused, its routines, its TODO (counts)
       crossarm_kit.json   schema_version 1: the modules, each routine (its fingerprint, what became of it, its
-                          program), the numbering of the library's data by qualified name (MODULE.name)
+                          program), the numbering of the library's data by qualified name (MODULE.name), the
+                          routines of the cell the library calls (cell_routines: each cell writes its own)
       PROGRAMS/           the programs CrossArm wrote in full (and the programs it adds itself: CA_TEXT...)
       TO_COMPLETE/        the programs with TODO lines, and a skeleton for each routine CrossArm does not write
                           (its name, its arguments, the RAPID it does, as remarks)
@@ -24,7 +25,10 @@ when named, and refused when it moves to points the cell declares or passes them
 
 The library is converted without the cell's modules: every one of its routines is written, called or not (a cell
 calls some of them only), and what it writes does not depend on the cell it was taken from. Which PERS the programs
-change is read from every module of the task, so that a frame the cell changes is never taken as fixed.
+change is read from every module of the task, so that a frame the cell changes is never taken as fixed. The data the
+cell declares are read (declarations only: "cell data" in the numbering), and so are the routines of the cell the
+library calls, by their signature only (cell_routines(): a routine each cell writes its own way, the library calling
+it by name): the library's program calls it as any program, each cell writes it, the kit never does.
 
 The fingerprint of a routine (fingerprint()) is of its parsed RAPID, normalized: neither spaces, the case of
 names and keywords, comments, the order of the routines in their module nor their place in the file change it. A
@@ -427,15 +431,54 @@ class Kit:
     helpers: list[str]  # the programs CrossArm adds itself (CA_TEXT...), in PROGRAMS/
     syntax_errors: list[str] = field(default_factory=list)
     karel: object = None  # --karel: the KarelExport
+    cell_routines: "list[CellRoutine]" = field(default_factory=list)
 
     def count(self, status: str) -> int:
         return sum(1 for r in self.routines if r.status == status)
 
 
-def cell_declarations(modules: list[n.Module]) -> list[n.Module]:
+@dataclass
+class CellRoutine:
+    """A routine of the cell the library calls: each cell writes it, the library's programs call it by name."""
+
+    name: str
+    module: str  # the cell's module it was read from (the kit's source cell)
+    parameters: str  # as in the RAPID: each cell's has to take the same arguments
+    called_by: list[str]  # the library's routines calling it (MODULE.ROUTINE)
+    program: str = ""  # the TP name the library's programs call
+
+
+def cell_routines(library: list[n.Module], cell: list[n.Module]) -> list[CellRoutine]:
+    """The PROC routines of the cell's modules the library's routines call (not LOCAL, no routine of the library of
+    that name), in the order the library calls them first."""
+    own = {r.name.upper() for m in library for r in m.routines}
+    declared = {r.name.upper(): (m, r) for m in reversed(cell) for r in m.routines
+                if r.kind == "PROC" and (r.scope or "").upper() != "LOCAL"}  # fmt: skip
+    found: dict[str, CellRoutine] = {}
+    for module in library:
+        for routine in module.routines:
+            for stmt in walk_statements(routine.body):
+                key = stmt.name.upper() if isinstance(stmt, n.ProcCall) else ""
+                if key not in declared or key in own:
+                    continue
+                owner, called = declared[key]
+                entry = found.setdefault(key, CellRoutine(called.name, owner.name, called.params, []))
+                caller = f"{module.name}.{routine.name}"
+                if caller not in entry.called_by:
+                    entry.called_by.append(caller)
+    return list(found.values())
+
+
+def cell_declarations(modules: list[n.Module], signatures: set[str] = frozenset()) -> list[n.Module]:
     """The modules of the cell, their declarations only (data, records): the library reads the cell's data (a PERS,
-    a tool the cell declares) without any routine of the cell being converted into the kit."""
-    return [replace(m, body=tuple(item for item in m.body if not isinstance(item, n.Routine))) for m in modules]
+    a tool the cell declares) without any routine of the cell being converted into the kit. The routines named in
+    `signatures` (upper case) are kept by their signature only, without their body (cell_routines())."""
+    def kept(item: object) -> object:
+        if isinstance(item, n.Routine):
+            return replace(item, body=(), handlers=()) if item.name.upper() in signatures else None
+        return item
+
+    return [replace(m, body=tuple(x for x in map(kept, m.body) if x is not None)) for m in modules]
 
 
 def program_digest(program: Program) -> str:
@@ -498,7 +541,19 @@ def make(paths: list[Path], output: Path | None = None, named: list[str] | None 
         for item in refused:
             log(f"  {item.name} refused: {item.why}")
         kit_modules = [k.module for k in modules]
-        cell = cell_declarations([p.module for p, _ in parsed if p.module is not None and id(p.module) not in kept])
+        cell_modules = [p.module for p, _ in parsed if p.module is not None and id(p.module) not in kept]
+        hooks = cell_routines(kit_modules, cell_modules)
+        if hooks:  # called by their program name, which the kit gives them (a cell's mapping file keeps priority)
+            taken = {tp_program_name(r.name, config.program_name_max_length) for m in kit_modules for r in m.routines}
+            programs = dict(config.programs)
+            for hook in hooks:
+                hook.program = programs.get(hook.name.upper()) or _free_name(hook.name, config.program_name_max_length,
+                                                                             taken)  # fmt: skip
+                programs[hook.name.upper()] = hook.program
+            config = replace(config, programs=programs, signature_only=frozenset(h.name.upper() for h in hooks))
+            log(f"  {len(hooks)} routine(s) of the cell the library calls, each cell writing its own: "
+                + ", ".join(h.name for h in hooks))  # fmt: skip
+        cell = cell_declarations(cell_modules, {h.name.upper() for h in hooks})
         shared = ControllerScope.from_config(config)
         # What the cell changes counts: a frame of the library the cell writes is never taken as fixed.
         shared.written = Written.of(p.module for p, _ in parsed if p.module is not None)
@@ -508,6 +563,10 @@ def make(paths: list[Path], output: Path | None = None, named: list[str] | None 
             errors.append(f"module {module} not converted: {why}")
         kit = _assemble(source.name, chosen_task.name, folder, modules, refused, result, config, signals, cell)
         kit.syntax_errors = errors
+        kit.cell_routines = hooks
+        for hook in hooks:  # its program name, for the cells: numbered as the kit's other names
+            kit.numbering.setdefault("programs", []).append(
+                {"key": hook.name, "name": hook.program, "data": None, "kind": "cell routine", "called_by": hook.called_by})
         _write(kit, config, licence, log)
         return kit
 
@@ -725,6 +784,8 @@ def manifest(kit: Kit, config: ConversionConfig) -> dict[str, object]:
                       **({"why": r.why} if r.why else {}), **({"digest": r.digest} if r.digest else {})}
                      for r in kit.routines],
         "helpers": [{"program": name, "file": f"{PROGRAMS}/{name}.LS"} for name in kit.helpers],
+        "cell_routines": [{"name": h.name, "program": h.program, "parameters": h.parameters, "called_by": h.called_by,
+                           "read_from": h.module} for h in kit.cell_routines],
         "numbering": kit.numbering,
         "todo": kit.result.todo_count,
         "todo_by_cause": dict(Counter(str(note.category) for note in kit.result.notes if note.kind == "TODO")),
@@ -800,6 +861,12 @@ def readme(kit: Kit, licence: LicenceStatus) -> str:
             say(f"{count} {_STATUS_TEXT[status]}: {', '.join(names)}.", "  - ", "    ")
     if kit.helpers:
         say(f"{len(kit.helpers)} program(s) CrossArm adds for them: {', '.join(kit.helpers)}.", "  - ", "    ")
+    if kit.cell_routines:
+        out.append("")
+        out.append("ROUTINES OF THE CELL THE LIBRARY CALLS (each cell writes its own; not in the kit)")
+        for h in kit.cell_routines:
+            say(f"{h.name}({h.parameters}): called as {h.program} by {', '.join(h.called_by)}. Each cell using the"
+                " kit has to declare it, with these parameters.", "  - ", "    ")  # fmt: skip
     out.append("")
     out.append(f"TO COMPLETE ({TO_COMPLETE}/): {kit.result.todo_count} TODO")
     room = capacity_todo(kit.result)
